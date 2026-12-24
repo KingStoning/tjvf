@@ -1,0 +1,26 @@
+{
+  "releases": [
+    {
+      "id": "collector-1.2.0-demo",
+      "component": "litemon-collector",
+      "version": "1.2.0",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "note": "示例，请替换为实际批准的版本",
+      "verified": [
+        {
+          "level": "device",
+          "source": "验收记录编号",
+          "profile": {
+            "cpu": "ARMv5TE",
+            "bits": 32,
+            "endian": "little",
+            "floatAbi": "soft",
+            "kernel": "2.6.39",
+            "busybox": "1.18.5",
+            "firmware": "demo-model-1.0"
+          }
+        }
+      ]
+    }
+  ]
+}

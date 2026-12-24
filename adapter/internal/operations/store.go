@@ -82,6 +82,7 @@ type Store struct {
 	mu       sync.Mutex
 	devices  deviceState
 	sessions []Session
+	tasks    map[string]*Task
 }
 
 // OpenStore 读取状态并完成迁移。可重复执行：已完成的迁移不会再次执行。
@@ -94,6 +95,9 @@ func OpenStore(dir string, now func() time.Time) (*Store, error) {
 		return nil, fmt.Errorf("数据由更新的版本写入（%d），当前版本只支持到 %d", s.devices.Schema, len(migrations))
 	}
 	if err := s.load("sessions.json", &s.sessions); err != nil {
+		return nil, err
+	}
+	if err := s.loadTasks(); err != nil {
 		return nil, err
 	}
 	pending := migrations[s.devices.Schema:]

@@ -12,6 +12,7 @@ import (
 	"github.com/KingStoning/tjvf/adapter/internal/httpx"
 	"github.com/KingStoning/tjvf/adapter/internal/jumpserver"
 	"github.com/KingStoning/tjvf/adapter/internal/node"
+	"github.com/KingStoning/tjvf/adapter/internal/updater"
 )
 
 // 设备的终端服务状态。只描述设备本身，与当前用户有没有权限无关。
@@ -73,7 +74,11 @@ type assetView struct {
 
 type updateView struct {
 	State   string   `json:"state"`
-	Reasons []string `json:"reasons"`
+	Reasons []reason `json:"reasons"`
+	Version *string  `json:"version"` // 更新服务确认的版本
+	Task    string   `json:"task"`    // 进行中的升级任务
+	Request string   `json:"request"` // 当前账号申请变更的授权情况
+	Approve string   `json:"approve"`
 }
 
 type deviceView struct {
@@ -107,14 +112,16 @@ func (s *Server) features(ctx context.Context, v *view) features {
 	}
 	return features{
 		one(v.cfg.Terminal.Enabled, func() error { return s.bastionHealth(ctx, v.cfg, v.cfgErr) }),
-		one(v.cfg.Updates.Enabled, func() error { return nil }),
+		one(v.cfg.Updates.Enabled, func() error { return s.fleet(ctx, v.cfg, v.cfgErr, false).err }),
 	}
 }
 
 // explain 给出可以展示的原因，不含内部地址。
 func explain(err error) string {
-	if errors.Is(err, jumpserver.ErrUnavailable) {
-		return jumpserver.ErrUnavailable.Error()
+	for _, known := range []error{jumpserver.ErrUnavailable, updater.ErrUnavailable, jumpserver.ErrCredential, updater.ErrCredential} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
 	}
 	return err.Error()
 }
@@ -138,12 +145,42 @@ func terminalState(rec Record, p node.Probe) string {
 	}
 }
 
-func (v *view) device(h *node.Host, rec Record, sessions []Session) deviceView {
+// catalog 是生成设备列表所需的本地与外部数据。
+type catalog struct {
+	records  map[string]Record
+	sessions []Session
+	fleet    *fleet
+	busy     map[string]string // 设备 -> 进行中的升级任务
+}
+
+func (s *Server) catalog(ctx context.Context, v *view) *catalog {
+	c := &catalog{records: s.Store.Records(), sessions: s.Store.Sessions(), fleet: s.fleet(ctx, v.cfg, v.cfgErr, false), busy: map[string]string{}}
+	for _, t := range s.Store.Tasks() {
+		for _, i := range t.Items {
+			if t.Kind == KindUpgrade && !i.Status.final() {
+				c.busy[i.DeviceID] = t.ID
+			}
+		}
+	}
+	return c
+}
+
+func (v *view) device(h *node.Host, c *catalog) deviceView {
+	rec, sessions := c.records[h.ID], c.sessions
 	p := h.Probe()
 	d := deviceView{ID: h.ID, Name: h.Name, State: v.monitored(h).State, Groups: v.Visible(h),
 		Probe:    probeView{Type: p.Type, Platform: strings.Join(slices.DeleteFunc([]string{p.OS, p.ABI, p.Kernel, p.Machine}, func(s string) bool { return s == "" }), " · ")},
 		Terminal: terminalView{State: terminalState(rec, p), Service: ServiceUnknown},
-		Update:   updateView{State: UpdateNeedMigration, Reasons: []string{"no_updater"}}}
+		Update:   updateView{Reasons: []reason{}, Task: c.busy[h.ID]}}
+	state, reasons := v.readiness(h, c.fleet)
+	if d.Update.State = state; reasons != nil {
+		d.Update.Reasons = reasons
+	}
+	if known := c.fleet.devices[h.ID]; known != nil {
+		d.Update.Version = known.Version
+	}
+	_, d.Update.Request = v.cfg.Grant(ActRequest, v.Username, h, v.now)
+	_, d.Update.Approve = v.cfg.Grant(ActApprove, v.Username, h, v.now)
 	if p.Version != "" {
 		d.Probe.Version, d.Probe.ObservedAt = &p.Version, &p.SeenAt
 	}
@@ -159,20 +196,21 @@ func (v *view) device(h *node.Host, rec Record, sessions []Session) deviceView {
 			d.Terminal.Active++
 		}
 	}
-	if !p.Local() {
-		d.Update = updateView{State: UpdateNotApplicable, Reasons: []string{}}
-	}
 	return d
 }
 
+// visible 返回调用者有权查看的设备，按编号排序。
+func (v *view) visible() []*node.Host {
+	hosts := slices.DeleteFunc(slices.Clone(v.snap.Hosts), func(h *node.Host) bool { return len(v.Visible(h)) == 0 })
+	slices.SortFunc(hosts, func(a, b *node.Host) int { return strings.Compare(a.ID, b.ID) })
+	return hosts
+}
+
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request, v *view) {
-	records, sessions, items := s.Store.Records(), s.Store.Sessions(), []deviceView{}
-	for _, h := range v.snap.Hosts {
-		if len(v.Visible(h)) > 0 {
-			items = append(items, v.device(h, records[h.ID], sessions))
-		}
+	c, items := s.catalog(r.Context(), v), []deviceView{}
+	for _, h := range v.visible() {
+		items = append(items, v.device(h, c))
 	}
-	slices.SortFunc(items, func(a, b deviceView) int { return strings.Compare(a.ID, b.ID) })
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "features": s.features(r.Context(), v), "asOf": v.snap.FetchedAt.UTC().Truncate(time.Second)})
 }
 
@@ -182,22 +220,23 @@ func (s *Server) getDevice(w http.ResponseWriter, r *http.Request, v *view) {
 		notFound(w)
 		return
 	}
+	c := s.catalog(r.Context(), v)
 	if v.KeyID != "" {
 		// 会话与人员的授权情况不提供给 AI。
-		httpx.JSON(w, http.StatusOK, map[string]any{"device": v.device(h, s.Store.Records()[h.ID], nil), "features": s.features(r.Context(), v)})
+		httpx.JSON(w, http.StatusOK, map[string]any{"device": v.device(h, c), "features": s.features(r.Context(), v)})
 		return
 	}
 	checks, _, err := s.checkTerminal(r.Context(), v, h)
 	if err != nil {
 		slog.Warn("终端条件没有全部核对", "error", err)
 	}
-	sessions, recent := s.Store.Sessions(), []sessionView{}
-	for _, x := range sessions {
+	recent := []sessionView{}
+	for _, x := range c.sessions {
 		if x.NodeID == h.ID && len(recent) < 10 {
 			recent = append(recent, sessionView{x.ID, x.User, x.State, x.Ticket, x.Reason, x.RequestedAt, x.ConnectedAt, x.EndedAt, len(x.Remote), x.Unconfirmed, x.User == v.Username})
 		}
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"device": v.device(h, s.Store.Records()[h.ID], sessions), "features": s.features(r.Context(), v),
+	httpx.JSON(w, http.StatusOK, map[string]any{"device": v.device(h, c), "features": s.features(r.Context(), v),
 		"checks": checks, "sessions": recent, "bootId": h.Boot() != "", "bastion": v.cfg.Terminal.Bastion})
 }
 

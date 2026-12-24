@@ -228,11 +228,133 @@ function makeCapability(device, index) {
 						}
 					: null,
 		},
-		update: local
-			? { state: "needs_migration", reasons: ["no_updater"] }
-			: { state: "not_applicable", reasons: [] },
+		update: {
+			state: local ? "needs_migration" : "not_applicable",
+			reasons: local
+				? [{ code: "no_updater", message: "没有接入受信更新服务" }]
+				: [],
+			version: null,
+			task: "",
+			request: "no_grant",
+			approve: "no_grant",
+		},
 	};
 }
+
+const COLLECTOR = {
+	id: "collector-1.2.0-armv5te-soft",
+	component: "litemon-collector",
+	version: "1.2.0",
+	sha256: "a".repeat(64),
+	note: "ARMv5TE 软浮点，2.6.39",
+	verified: [
+		{
+			level: "device",
+			source: "验收记录 A-01",
+			profile: "ARMv5TE 32位 little soft 2.6.39 1.18.5 DEMO-1.0",
+		},
+	],
+	issue: "",
+};
+const RELEASES = [
+	COLLECTOR,
+	{
+		...COLLECTOR,
+		id: "collector-1.2.0-armv7a-hard",
+		note: "ARMv7-A 硬浮点，4.1.0",
+		verified: [],
+		issue: "signature_unknown",
+	},
+];
+
+const REASONS = {
+	no_updater: "没有接入受信更新服务",
+	offline: "设备离线",
+	disk_full: "磁盘已满或接近写满",
+	install_failed: "安装程序返回错误",
+	version_unknown: "更新服务没有给出实际版本",
+};
+
+/** 一台设备的结果。字段与正式接口一致，未提供的一律为 null。 */
+function makeResult(task, device, status, code, wave, at) {
+	const done = ["succeeded", "failed"].includes(status);
+	const failed = code ? REASONS[code] : null;
+	return {
+		task_id: task,
+		device_id: device.id,
+		device_name: device.name,
+		operation: "upgrade",
+		status,
+		previous_version: status === "needs_migration" ? null : "1.1.0",
+		target_version: COLLECTOR.version,
+		observed_version: { succeeded: "1.2.0", failed: "1.1.0" }[status] ?? null,
+		started_at: done || status === "verifying" ? iso(at) : null,
+		finished_at: done ? iso(at + 95_000) : null,
+		duration_ms: done ? 95_000 : null,
+		error_code: code || null,
+		error_message: failed,
+		audit_id: wave ? `mock-${task}-${device.id}` : null,
+		stdout: null,
+		stderr: null,
+		exit_code: null,
+		wave,
+		reasons:
+			["blocked", "needs_migration"].includes(status) && code
+				? [{ code, message: failed }]
+				: [],
+		result: null,
+		rolled_back_at: null,
+	};
+}
+
+const countBy = (items) =>
+	items.reduce((sum, { status }) => {
+		sum[status] = (sum[status] ?? 0) + 1;
+		return sum;
+	}, {});
+
+/** 10 台设备：4 台成功、2 台需首次迁移、2 台离线、1 台失败、1 台待核验。 */
+function makeFinishedTask(devices, at) {
+	const outcome = [
+		["succeeded", "", 1],
+		["succeeded", "", 2],
+		["succeeded", "", 2],
+		["succeeded", "", 2],
+		["failed", "install_failed", 2],
+		["verifying", "version_unknown", 2],
+		["blocked", "offline", 0],
+		["blocked", "offline", 0],
+		["needs_migration", "no_updater", 0],
+		["needs_migration", "no_updater", 0],
+	];
+	return {
+		...taskHead("t-demo-1", "lin", "修复上报问题", at),
+		approvals: [
+			{ wave: 1, by: "wang", at: iso(at) },
+			{ wave: 2, by: "wang", at: iso(at) },
+		],
+		items: outcome.map(([status, code, wave], index) =>
+			makeResult("t-demo-1", devices[index], status, code, wave, at),
+		),
+	};
+}
+
+const taskHead = (id, createdBy, reason, at) => ({
+	id,
+	kind: "upgrade",
+	operation: "upgrade",
+	title: `${COLLECTOR.component} ${COLLECTOR.version}`,
+	reason,
+	component: COLLECTOR.component,
+	targetVersion: COLLECTOR.version,
+	createdBy,
+	createdAt: iso(at),
+	startsAt: iso(at),
+	endsAt: iso(at + 7_200_000),
+	digest: `digest-${id}`,
+	paused: null,
+	approvals: [],
+});
 
 const error = (status, code, message) => ({
 	status,
@@ -253,6 +375,7 @@ export function createMockApi({
 	const assist = { keys: [], installs: [] };
 	const terminals = new Map();
 	const sessions = [];
+	let tasks = null;
 	const revoked = new Set();
 	const overrides = new Map();
 	const record = (event, target, detail = "", ticket = "") => {
@@ -320,7 +443,7 @@ export function createMockApi({
 		const state = snapshot();
 		if (path.startsWith("/admin/")) return admin(route, path, body, state);
 		if (path.startsWith("/operations/")) {
-			return operations(route, path, body, state);
+			return operations(route, path, body, state, searchParams);
 		}
 		if (path.startsWith("/ops/nodes/")) {
 			const id = path.split("/")[3];
@@ -491,6 +614,19 @@ export function createMockApi({
 	function capability(device, index) {
 		const item = makeCapability(device, index);
 		Object.assign(item.terminal, terminals.get(device.id));
+		if (scenario === "operations" && index < 8) {
+			// 前 6 台可以升级，第 7 台磁盘写满，第 8 台离线，其余没有受管。
+			const code = ["disk_full", "offline"][index - 6];
+			item.update = {
+				state: code ? "blocked" : "ready",
+				reasons: code ? [{ code, message: REASONS[code] }] : [],
+				version: "1.1.0",
+				task: "",
+			};
+		}
+		if (scenario === "operations") {
+			Object.assign(item.update, { request: "allowed", approve: "allowed" });
+		}
 		item.terminal.active = sessions.filter(
 			(s) => s.nodeId === device.id && s.state === "connected",
 		).length;
@@ -587,7 +723,162 @@ export function createMockApi({
 		return record("terminal.register", id, body.service);
 	}
 
-	function operations(route, path, body, state) {
+	/** 预检：与设备列表使用同样的条件，第一批只有一台。 */
+	function preflight(task, body, state) {
+		let ready = 0;
+		return body.deviceIds.map((id) => {
+			const index = state.devices.findIndex((device) => device.id === id);
+			const { update } = capability(state.devices[index], index);
+			const able = update.state === "ready";
+			const wave = able
+				? ready++ && 2 + Math.floor((ready - 2) / body.batchSize)
+				: 0;
+			return makeResult(
+				task,
+				state.devices[index],
+				able ? "awaiting_approval" : update.state,
+				update.reasons[0]?.code,
+				able ? wave || 1 : 0,
+				state.at,
+			);
+		});
+	}
+
+	function summarize({ items, ...task }) {
+		return {
+			...task,
+			waves: Math.max(0, ...items.map(({ wave }) => wave)),
+			total: items.length,
+			summary: countBy(items),
+			active: items.some(({ status }) =>
+				["awaiting_approval", "approved", "verifying"].includes(status),
+			),
+			mine: task.createdBy === user.username,
+		};
+	}
+
+	function changes(route, id, action, body, state, status) {
+		tasks ??=
+			scenario === "operations"
+				? [
+						{
+							...taskHead("t-demo-2", "AI:升级助手", "版本过旧", state.at),
+							items: preflight(
+								"t-demo-2",
+								{
+									deviceIds: state.devices.slice(0, 3).map((d) => d.id),
+									batchSize: 5,
+								},
+								state,
+							),
+						},
+						makeFinishedTask(state.devices, state.at - 3_600_000),
+					]
+				: [];
+		if (route === "GET /operations/releases") {
+			return ok({
+				items: scenario === "operations" ? RELEASES : [],
+				selfApproval: false,
+				service: {
+					name: "模拟更新平台",
+					cancelQueued: true,
+					cancelRunning: false,
+				},
+			});
+		}
+		if (route === "GET /operations/tasks") {
+			return ok({
+				items: tasks.map(summarize),
+				matched: tasks.length,
+				nextOffset: null,
+			});
+		}
+		if (route === "POST /operations/preflight") {
+			const items = preflight("", body, state);
+			return ok({
+				startsAt: body.startsAt,
+				endsAt: body.endsAt,
+				batchSize: body.batchSize,
+				digest: JSON.stringify(body),
+				count: items.length,
+				summary: countBy(items),
+				items,
+			});
+		}
+		if (route === "POST /operations/upgrades") {
+			const { digest, reason, ...plan } = body;
+			if (digest !== JSON.stringify(plan)) {
+				return error(
+					409,
+					"rejected",
+					"提交的内容与预检时不同，请重新预检后提交",
+				);
+			}
+			const task = `t-demo-${tasks.length + 1}`;
+			tasks.unshift({
+				...taskHead(task, user.username, reason, state.at),
+				items: preflight(task, plan, state),
+			});
+			record("update.request", task, reason);
+			return ok(
+				{ ...summarize(tasks[0]), items: tasks[0].items, nextOffset: null },
+				201,
+			);
+		}
+		const task = tasks.find((item) => item.id === id);
+		if (!task) return error(404, "not_found", "任务不存在或无权访问");
+		if (!action) {
+			const items = task.items.filter((x) => !status || x.status === status);
+			return ok({
+				...summarize(task),
+				items,
+				matched: items.length,
+				nextOffset: null,
+			});
+		}
+		const waiting = task.items.filter(({ status }) =>
+			["awaiting_approval", "approved"].includes(status),
+		);
+		if (action === "approve") {
+			if (task.createdBy === user.username) {
+				return error(403, "no_grant", "申请人不能审批自己的申请");
+			}
+			for (const item of waiting) {
+				if (item.wave === body.wave) item.status = "approved";
+			}
+		} else if (action === "pause") {
+			task.paused = {
+				by: user.username,
+				reason: body.reason,
+				at: iso(state.at),
+			};
+		} else if (action === "resume") {
+			task.paused = null;
+		} else {
+			for (const item of waiting) {
+				Object.assign(item, {
+					status: "canceled",
+					error_code: action === "reject" ? "rejected" : "canceled",
+					error_message: body?.reason ?? "已取消",
+				});
+			}
+		}
+		const done = record(`update.${action}`, id, body?.reason);
+		return action === "cancel"
+			? ok({
+					...done.body,
+					canceled: waiting.length,
+					refused: task.items
+						.filter((item) => item.status === "verifying")
+						.map((item) => ({
+							device_id: item.device_id,
+							message: "任务已开始执行，平台不支持中途取消",
+						})),
+				})
+			: done;
+	}
+
+	function operations(route, path, body, state, searchParams) {
 		if (user.role !== "admin") return error(404, "not_found", "资源不存在");
 		if (scenario === "operations-down") {
 			return error(
@@ -599,7 +890,7 @@ export function createMockApi({
 		const status = scenario === "operations" ? "ok" : "off";
 		const features = {
 			terminal: { status, message: "" },
-			updates: { status: "off", message: "" },
+			updates: { status, message: "" },
 		};
 		const [, , resource, id, , action] = path.split("/");
 		if (route === "GET /operations/devices") {
@@ -618,6 +909,16 @@ export function createMockApi({
 					ssh: true,
 				})),
 			});
+		}
+		if (["releases", "tasks", "preflight", "upgrades"].includes(resource)) {
+			return changes(
+				route,
+				id,
+				path.split("/")[4],
+				body,
+				state,
+				searchParams.get("status"),
+			);
 		}
 		if (resource === "devices") {
 			const last = action ?? path.split("/")[4];

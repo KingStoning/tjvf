@@ -42,6 +42,7 @@ type Server struct {
 	mu       sync.Mutex
 	Down     bool
 	Keep     bool // 受理终止请求但不断开，模拟终端组件没有响应
+	AllDates bool // 忽略查询的起始时间
 	Assets   map[string]obj
 	Users    []obj
 	Perms    map[string][]obj // 用户/资产 -> 可用账号
@@ -60,11 +61,13 @@ var (
 	Root = account("c7a46f96-0000-0000-0000-000000000002", "root", true)
 	// Wheel 的名称看不出特权，只有资产详情中标明。
 	Wheel = account("c7a46f96-0000-0000-0000-000000000003", "deploy", true)
+	// PlainRoot 没有标为特权，但名称就是 root。
+	PlainRoot = account("c7a46f96-0000-0000-0000-000000000004", "root", false)
 )
 
 func asset(id, name, address string) obj {
 	return obj{"id": id, "name": name, "address": address, "is_active": true, "platform": obj{"id": 1, "name": "Linux"},
-		"protocols": []obj{{"name": "ssh", "port": 22}, {"name": "sftp", "port": 22}}, "accounts": []obj{Ops, Root, Wheel}}
+		"protocols": []obj{{"name": "ssh", "port": 22}, {"name": "sftp", "port": 22}}, "accounts": []obj{Ops, Root, Wheel, PlainRoot}}
 }
 
 // New 启动模拟服务，内有两项资产和一个已启用 MFA 的用户 panel-admin，授权使用普通账号 ops。
@@ -182,7 +185,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		rows := []obj{}
 		for _, x := range s.Sessions {
-			if x.User == q.Get("user_id") && x.Asset == q.Get("asset_id") && !x.Start.Before(from) {
+			if x.User == q.Get("user_id") && x.Asset == q.Get("asset_id") && (s.AllDates || !x.Start.Before(from)) {
 				rows = append(rows, obj{"id": x.ID, "is_finished": !x.End.IsZero(), "date_start": stamp(x.Start), "date_end": stamp(x.End)})
 			}
 		}

@@ -20,8 +20,14 @@ import type {
 import type {
 	BastionAsset,
 	OperationsOverview,
+	ReleaseCatalogue,
+	TaskDetail,
+	TaskPage,
+	TaskStatus,
 	TerminalDetail,
 	TerminalService,
+	UpgradePlan,
+	UpgradePreview,
 } from "@/types/operations";
 
 const BASE = "/api/v1";
@@ -175,6 +181,47 @@ export const revokeInstall = (installId: string) =>
 
 export const fetchOperations = (signal?: AbortSignal) =>
 	get<OperationsOverview>("/operations/devices", signal);
+
+export const fetchReleases = (signal?: AbortSignal) =>
+	get<ReleaseCatalogue>("/operations/releases", signal);
+
+export const fetchTasks = (offset: number, signal?: AbortSignal) =>
+	get<TaskPage>(`/operations/tasks?offset=${offset}`, signal);
+
+export const fetchTask = (
+	taskId: string,
+	status: TaskStatus | "",
+	signal?: AbortSignal,
+) =>
+	get<TaskDetail>(`/operations/tasks/${id(taskId)}?status=${status}`, signal);
+
+/** 导出的报告由浏览器直接下载，沿用登录会话。 */
+export const reportUrl = (taskId: string, status: TaskStatus | "") =>
+	`${BASE}/operations/tasks/${id(taskId)}/report?status=${status}`;
+
+/** 全部设备的升级条件，作为首次迁移的清单。 */
+export const readinessUrl = `${BASE}/operations/readiness/report`;
+
+export const previewUpgrade = (plan: UpgradePlan) =>
+	post<UpgradePreview>("/operations/preflight", plan);
+
+export const requestUpgrade = (
+	plan: UpgradePlan & { digest: string; reason: string },
+) => post<TaskDetail>("/operations/upgrades", plan);
+
+export const approveWave = (taskId: string, digest: string, wave: number) =>
+	post(`/operations/tasks/${id(taskId)}/approve`, { digest, wave });
+
+export const controlTask = (
+	taskId: string,
+	action: "reject" | "pause" | "resume",
+	reason: string,
+) => post(`/operations/tasks/${id(taskId)}/${action}`, { reason });
+
+export const cancelTask = (taskId: string) =>
+	post<{ canceled: number; refused: { device_id: string; message: string }[] }>(
+		`/operations/tasks/${id(taskId)}/cancel`,
+	);
 
 export const fetchTerminal = (nodeId: string, signal?: AbortSignal) =>
 	get<TerminalDetail>(`/operations/devices/${id(nodeId)}`, signal);

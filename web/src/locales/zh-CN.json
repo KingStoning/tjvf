@@ -325,6 +325,22 @@
 					"close": "主动结束终端",
 					"terminate": "终止终端会话",
 					"end": "终端已结束"
+				},
+				"update": {
+					"request": "申请升级",
+					"approve": "审批升级",
+					"reject": "驳回升级",
+					"pause": "暂停任务",
+					"resume": "恢复任务",
+					"cancel": "取消任务",
+					"expire": "任务过期",
+					"hold": "执行前暂缓",
+					"dispatch": "提交更新服务",
+					"result": "升级结果"
+				},
+				"diagnostic": {
+					"run": "提交诊断",
+					"result": "诊断结果"
 				}
 			},
 			"results": {
@@ -585,9 +601,112 @@
 				"not_applicable": "不适用",
 				"unknown": "无法判断"
 			},
-			"reasons": {
-				"no_updater": "设备没有接入更新服务，需由设备管理员完成首次接入"
+			"devices": "设备与升级条件",
+			"devicesHint": "不满足条件的设备会说明原因，不会自动处理。",
+			"noRequestGrant": "当前账号没有申请升级的授权。授权写在服务器的 operations.json 中。",
+			"request": "申请升级（{{count}} 台）",
+			"inProgress": "查看进行中的任务",
+			"select": "选择 {{name}}",
+			"selectReady": "选择列出的全部可升级设备"
+		},
+		"release": {
+			"none": "还没有批准任何版本。批准的版本写在服务器的 releases.json 中。",
+			"version": "已批准的版本",
+			"state": "更新服务",
+			"verified": "验证过的组合",
+			"usable": "可以安装",
+			"unusable": "不能使用",
+			"notVerified": "还没有任何验证记录，不能用于升级",
+			"levels": {
+				"device": "实机",
+				"container": "容器"
+			},
+			"issues": {
+				"service_unavailable": "更新服务暂时不可用",
+				"release_missing": "更新服务中没有这个版本",
+				"digest_mismatch": "安装包与批准的摘要不一致",
+				"signature_invalid": "安装包签名无效",
+				"signature_unknown": "安装包签名没有核验"
 			}
+		},
+		"upgrade": {
+			"title": "申请升级 {{count}} 台设备",
+			"description": "先逐台预检，再提交给审批人。只能选择已批准的版本，不能填写命令或下载地址。",
+			"release": "目标版本",
+			"choose": "请选择版本",
+			"start": "开始时间",
+			"startHint": "留空为审批后立即开始。",
+			"window": "维护窗口",
+			"batch": "每批数量",
+			"batchHint": "第一批固定为一台。",
+			"preflight": "逐台预检",
+			"previewed": "共 {{count}} 台，其中 {{ready}} 台可以升级。窗口：{{start}} 至 {{end}}，过期后不再执行。",
+			"submit": "提交申请（{{count}} 台可升级）"
+		},
+		"task": {
+			"title": "任务",
+			"hint": "受理不等于成功。以更新服务确认的版本，以及升级后连续两个正常采样周期为准。",
+			"none": "还没有任务",
+			"content": "内容",
+			"result": "逐台状态",
+			"createdBy": "申请人",
+			"view": "查看",
+			"newer": "较新",
+			"older": "较早",
+			"kinds": {
+				"upgrade": "升级",
+				"diagnostic": "诊断"
+			},
+			"total": "{{count}} 台",
+			"paused": "已暂停",
+			"wave": "第 {{count}} 批",
+			"versions": "升级前 {{previous}} · 目标 {{target}} · 实际 {{observed}}",
+			"seconds": "用时 {{count}} 秒",
+			"meta": "由 {{by}} 申请。维护窗口 {{start}} 至 {{end}}",
+			"why": "原因：{{reason}}",
+			"pausedBy": "已由{{by}}暂停：{{reason}}。后续批次不会执行。",
+			"filter": "按状态筛选",
+			"all": "全部 {{count}} 台",
+			"export": "导出报告",
+			"needApprover": "等待审批。当前账号没有审批这些设备的授权。",
+			"notSelf": "等待其他审批人处理，申请人不能审批自己的申请。",
+			"approveHint": "第 {{wave}} 批有 {{count}} 台等待审批。请核对设备、版本与时间后再批准。",
+			"approve": "批准第 {{count}} 批",
+			"reasonHint": "填写原因后可以操作",
+			"actions": {
+				"reject": "驳回",
+				"pause": "暂停",
+				"resume": "恢复"
+			},
+			"cancel": "取消任务",
+			"cancelAny": "未执行的立即取消，执行中的由更新服务停止。",
+			"cancelQueued": "未执行的立即取消。更新服务不支持取消执行中的任务。",
+			"statuses": {
+				"pending_check": "待预检",
+				"needs_migration": "需首次迁移",
+				"blocked": "阻塞",
+				"awaiting_approval": "待审批",
+				"approved": "已批准",
+				"accepted": "已受理",
+				"running": "执行中",
+				"verifying": "待核验",
+				"succeeded": "成功",
+				"failed": "失败",
+				"canceled": "已取消",
+				"rolled_back": "已回退"
+			}
+		},
+		"filter": "按名称、编号或分组筛选",
+		"migration": {
+			"title": "{{count}} 台设备需要首次迁移，查看步骤",
+			"export": "导出设备清单",
+			"steps": [
+				"确认厂商有官方的维护方式，并且升级失败后能够恢复。两者缺一时维持原版本，设备会继续正常监控。",
+				"由设备管理员按厂商的维护流程，或在现场把设备接入更新服务。面板不能代替这一步，也不会反复尝试。",
+				"在更新服务中登记面板显示的设备编号，并填写架构、位宽、端序、浮点 ABI、内核、BusyBox 与固件型号。",
+				"保留设备上原有的 litemon.conf，编号和密钥不变，不需要删除或重新注册。",
+				"回到本页确认设备变为“可申请升级”，再升级一台并核对数据连续。"
+			]
 		}
 	}
 }

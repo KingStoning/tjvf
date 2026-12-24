@@ -1,0 +1,18 @@
+{
+  "terminal": {
+    "enabled": true,
+    "bastion": "https://bastion.example.com",
+    "api": "",
+    "ca": ""
+  },
+  "grants": [
+    {
+      "id": "OPS-2026-0101",
+      "user": "panel-admin",
+      "actions": ["terminal"],
+      "nodes": [],
+      "groups": ["VPS"],
+      "expiresAt": "2030-01-01T00:00:00Z"
+    }
+  ]
+}

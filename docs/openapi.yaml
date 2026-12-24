@@ -17,6 +17,7 @@ tags:
 - name: 管理
 - name: 运维入口
 - name: AI 接入
+- name: 终端与升级
 paths:
   /nodes:
     get:
@@ -912,6 +913,1167 @@ paths:
           $ref: '#/components/responses/E429'
       security:
       - assistKey: []
+  /operations/devices:
+    get:
+      tags:
+      - 终端与升级
+      summary: 设备的终端与升级条件
+      description: 只接受管理员，或有“查看”权限的密钥。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - features
+                - asOf
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeviceCapability'
+                  features:
+                    $ref: '#/components/schemas/Features'
+                  asOf:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '429':
+          $ref: '#/components/responses/E429'
+        '503':
+          $ref: '#/components/responses/E503'
+  /operations/devices/{id}:
+    get:
+      tags:
+      - 终端与升级
+      summary: 单台设备的条件
+      description: checks、sessions 等终端细节只返回给管理员，不提供给 AI 密钥。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - device
+                - features
+                properties:
+                  device:
+                    $ref: '#/components/schemas/DeviceCapability'
+                  features:
+                    $ref: '#/components/schemas/Features'
+                  checks:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - code
+                      - ok
+                      properties:
+                        code:
+                          type: string
+                        ok:
+                          type:
+                          - boolean
+                          - 'null'
+                          description: null 表示前面的条件不满足，未检查
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TerminalSession'
+                  bootId:
+                    type: boolean
+                    description: 设备是否上报了可用于核验的开机标识
+                  bastion:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '429':
+          $ref: '#/components/responses/E429'
+        '503':
+          $ref: '#/components/responses/E503'
+  /operations/assets:
+    get:
+      tags:
+      - 终端与升级
+      summary: 查找堡垒机资产
+      description: 只返回名称，不返回地址与账号。
+      parameters:
+      - name: q
+        in: query
+        description: 名称或地址
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - name
+                      - platform
+                      - ssh
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        platform:
+                          type: string
+                        ssh:
+                          type: boolean
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+  /operations/devices/{id}/terminal:
+    post:
+      tags:
+      - 终端与升级
+      summary: 登记终端服务并绑定资产
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - service
+              properties:
+                service:
+                  type: string
+                  enum:
+                  - ssh
+                  - dropbear
+                  - none
+                  - unknown
+                assetId:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                - auditId
+                properties:
+                  ok:
+                    type: boolean
+                  auditId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /operations/devices/{id}/terminal/verify:
+    post:
+      tags:
+      - 终端与升级
+      summary: 核验资产就是这台设备
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: []
+              properties:
+                bootId:
+                  type: string
+                  description: 在资产上读到的开机标识
+                note:
+                  type: string
+                  description: 不能比对开机标识时的人工核验依据
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                - auditId
+                properties:
+                  ok:
+                    type: boolean
+                  auditId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /operations/devices/{id}/sessions:
+    post:
+      tags:
+      - 终端与升级
+      summary: 取得终端地址
+      description: 地址只含资产编号，不含凭据。任一条件不满足即拒绝并写入审计。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: []
+              properties:
+                ticket:
+                  type: string
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - url
+                - sessionId
+                properties:
+                  url:
+                    type: string
+                  sessionId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /operations/sessions/{id}/end:
+    post:
+      tags:
+      - 终端与升级
+      summary: 结束终端会话
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                - auditId
+                properties:
+                  ok:
+                    type: boolean
+                  auditId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /operations/releases:
+    get:
+      tags:
+      - 终端与升级
+      summary: 已批准的版本
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - selfApproval
+                - service
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Release'
+                  selfApproval:
+                    type: boolean
+                  service:
+                    oneOf:
+                    - type: object
+                      required:
+                      - name
+                      - cancelQueued
+                      - cancelRunning
+                      properties:
+                        name:
+                          type: string
+                        cancelQueued:
+                          type: boolean
+                        cancelRunning:
+                          type: boolean
+                    - type: 'null'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+  /operations/readiness/report:
+    get:
+      tags:
+      - 终端与升级
+      summary: 导出全部设备的升级条件
+      responses:
+        '200':
+          description: 成功
+          content:
+            text/csv:
+              schema:
+                type: string
+                description: UTF-8 的 CSV
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+  /operations/preflight:
+    post:
+      tags:
+      - 终端与升级
+      summary: 逐台预检，不产生任务
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - releaseId
+              - deviceIds
+              properties:
+                releaseId:
+                  type: string
+                  description: 已批准的版本编号
+                deviceIds:
+                  type: array
+                  items:
+                    type: string
+                  description: 1 到 100 台
+                startsAt:
+                  type: string
+                  format: date-time
+                  description: 默认为现在
+                endsAt:
+                  type: string
+                  format: date-time
+                  description: 默认为开始后 2 小时。窗口 10 分钟到 24 小时
+                batchSize:
+                  type: integer
+                  description: 第二批起每批的数量，默认 5。第一批固定为一台
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - release
+                - startsAt
+                - endsAt
+                - batchSize
+                - digest
+                - count
+                - summary
+                - items
+                properties:
+                  release:
+                    $ref: '#/components/schemas/ApprovedRelease'
+                  startsAt:
+                    type: string
+                    format: date-time
+                  endsAt:
+                    type: string
+                    format: date-time
+                  batchSize:
+                    type: integer
+                  digest:
+                    type: string
+                    description: 提交申请时须原样带回
+                  count:
+                    type: integer
+                  summary:
+                    $ref: '#/components/schemas/TaskCounts'
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaskResult'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+      - assistKey: []
+  /operations/upgrades:
+    post:
+      tags:
+      - 终端与升级
+      summary: 提交待审批的升级申请
+      description: 内容必须与预检一致。提交后不会执行，须由另一名管理员审批。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - releaseId
+              - deviceIds
+              - startsAt
+              - endsAt
+              - batchSize
+              - digest
+              - reason
+              properties:
+                releaseId:
+                  type: string
+                  description: 已批准的版本编号
+                deviceIds:
+                  type: array
+                  items:
+                    type: string
+                  description: 1 到 100 台
+                startsAt:
+                  type: string
+                  format: date-time
+                  description: 默认为现在
+                endsAt:
+                  type: string
+                  format: date-time
+                  description: 默认为开始后 2 小时。窗口 10 分钟到 24 小时
+                batchSize:
+                  type: integer
+                  description: 第二批起每批的数量，默认 5。第一批固定为一台
+                digest:
+                  type: string
+                reason:
+                  type: string
+                requestId:
+                  type: string
+                  description: 调用方生成的编号，重试时返回原任务
+      responses:
+        '201':
+          description: 已生成任务
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetail'
+        '200':
+          description: 重复提交，返回原任务
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetail'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+      - assistKey: []
+  /operations/diagnostics:
+    get:
+      tags:
+      - 终端与升级
+      summary: 已批准的只读诊断
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - title
+                      - source
+                      properties:
+                        id:
+                          type: string
+                        title:
+                          type: string
+                        source:
+                          type: string
+                          enum:
+                          - monitoring
+                          - updater
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+    post:
+      tags:
+      - 终端与升级
+      summary: 提交诊断
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - operation
+              - deviceIds
+              properties:
+                operation:
+                  type: string
+                deviceIds:
+                  type: array
+                  items:
+                    type: string
+                requestId:
+                  type: string
+      responses:
+        '201':
+          description: 已生成任务
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetail'
+        '200':
+          description: 重复提交，返回原任务
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetail'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+      - assistKey: []
+  /operations/tasks:
+    get:
+      tags:
+      - 终端与升级
+      summary: 任务列表
+      parameters:
+      - name: kind
+        in: query
+        description: 任务类型
+        required: false
+        schema:
+          type: string
+          enum:
+          - upgrade
+          - diagnostic
+      - name: status
+        in: query
+        description: 只返回该状态的设备。数量仍覆盖全部设备
+        required: false
+        schema:
+          $ref: '#/components/schemas/TaskStatus'
+      - name: offset
+        in: query
+        description: 从第几项开始
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+      - name: limit
+        in: query
+        description: 每页数量
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - matched
+                - nextOffset
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaskSummary'
+                  matched:
+                    type: integer
+                  nextOffset:
+                    type:
+                    - integer
+                    - 'null'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+  /operations/tasks/{id}:
+    get:
+      tags:
+      - 终端与升级
+      summary: 任务与逐台结果
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: status
+        in: query
+        description: 只返回该状态的设备。数量仍覆盖全部设备
+        required: false
+        schema:
+          $ref: '#/components/schemas/TaskStatus'
+      - name: offset
+        in: query
+        description: 从第几项开始
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+      - name: limit
+        in: query
+        description: 每页数量
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetail'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+  /operations/tasks/{id}/report:
+    get:
+      tags:
+      - 终端与升级
+      summary: 导出任务报告
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: status
+        in: query
+        description: 只返回该状态的设备。数量仍覆盖全部设备
+        required: false
+        schema:
+          $ref: '#/components/schemas/TaskStatus'
+      responses:
+        '200':
+          description: 成功
+          content:
+            text/csv:
+              schema:
+                type: string
+                description: UTF-8 的 CSV
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+  /operations/tasks/{id}/approve:
+    post:
+      tags:
+      - 终端与升级
+      summary: 审批一批
+      description: 只接受有审批授权的管理员，且不能是申请人。AI 密钥不能使用。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - digest
+              - wave
+              properties:
+                digest:
+                  type: string
+                  description: 任务内容的摘要，与看到的不符时拒绝
+                wave:
+                  type: integer
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                - auditId
+                properties:
+                  ok:
+                    type: boolean
+                  auditId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /operations/tasks/{id}/reject:
+    post:
+      tags:
+      - 终端与升级
+      summary: 驳回还没有执行的设备
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                - auditId
+                properties:
+                  ok:
+                    type: boolean
+                  auditId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /operations/tasks/{id}/pause:
+    post:
+      tags:
+      - 终端与升级
+      summary: 暂停后续批次
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                - auditId
+                properties:
+                  ok:
+                    type: boolean
+                  auditId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /operations/tasks/{id}/resume:
+    post:
+      tags:
+      - 终端与升级
+      summary: 恢复
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                - auditId
+                properties:
+                  ok:
+                    type: boolean
+                  auditId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /operations/tasks/{id}/cancel:
+    post:
+      tags:
+      - 终端与升级
+      summary: 取消任务
+      description: 未执行的立即取消。已提交的以更新服务的实际能力为准，不能取消的列在 refused 中。密钥只能取消自己提交的任务。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                - auditId
+                - canceled
+                - refused
+                properties:
+                  ok:
+                    type: boolean
+                  auditId:
+                    type: string
+                  canceled:
+                    type: integer
+                  refused:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - device_id
+                      - message
+                      properties:
+                        device_id:
+                          type: string
+                        message:
+                          type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+      - assistKey: []
+  /operations/audit:
+    get:
+      tags:
+      - 终端与升级
+      summary: 审计摘要
+      description: 只含有权查看的设备。终端会话的记录不提供给 AI 密钥。
+      parameters:
+      - name: offset
+        in: query
+        description: 从第几项开始
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+      - name: limit
+        in: query
+        description: 每页数量
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - matched
+                - nextOffset
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - time
+                      - auditId
+                      - event
+                      - actor
+                      - target
+                      - ticket
+                      - result
+                      - detail
+                      properties:
+                        time:
+                          type: string
+                          format: date-time
+                        auditId:
+                          type: string
+                        event:
+                          type: string
+                        actor:
+                          type: string
+                        target:
+                          type: string
+                        ticket:
+                          type: string
+                        result:
+                          type: string
+                        detail:
+                          type: string
+                  matched:
+                    type: integer
+                  nextOffset:
+                    type:
+                    - integer
+                    - 'null'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
 components:
   securitySchemes:
     session:
@@ -958,6 +2120,12 @@ components:
             $ref: '#/components/schemas/Error'
     E503:
       description: 监控中心暂时不可用
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    E409:
+      description: 与当前状态冲突，message 说明原因
       content:
         application/json:
           schema:
@@ -1111,6 +2279,20 @@ components:
         stale:
           type: boolean
           description: 来源异常，数值为最近一次成功读取的旧值
+        probe:
+          type: string
+          enum:
+          - collector
+          - agent
+          - agent2
+          - snmpv3
+          - reachability
+          description: 采集方式。1.2.0 新增
+        probeVersion:
+          type:
+          - string
+          - 'null'
+          description: 采集程序的版本，null 表示没有报告。1.2.0 新增
       description: 数值为 null 表示未知或未采集，不得当作零
     NodeDetail:
       allOf:
@@ -1589,3 +2771,671 @@ components:
               type: string
           mcpUrl:
             type: string
+    Reason:
+      type: object
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    Features:
+      type: object
+      required:
+      - terminal
+      - updates
+      properties:
+        terminal:
+          type: object
+          required:
+          - status
+          - message
+          properties:
+            status:
+              type: string
+              enum:
+              - ok
+              - 'off'
+              - invalid
+              - unavailable
+            message:
+              type: string
+        updates:
+          type: object
+          required:
+          - status
+          - message
+          properties:
+            status:
+              type: string
+              enum:
+              - ok
+              - 'off'
+              - invalid
+              - unavailable
+            message:
+              type: string
+    DeviceCapability:
+      type: object
+      required:
+      - id
+      - name
+      - state
+      - groups
+      - probe
+      - terminal
+      - update
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        state:
+          type: string
+        groups:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - name
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+        probe:
+          type: object
+          required:
+          - type
+          - version
+          - platform
+          - observedAt
+          properties:
+            type:
+              type: string
+              enum:
+              - collector
+              - agent
+              - agent2
+              - snmpv3
+              - reachability
+            version:
+              type:
+              - string
+              - 'null'
+              description: null 表示采集程序没有报告版本
+            platform:
+              type: string
+            observedAt:
+              type:
+              - string
+              - 'null'
+              format: date-time
+        terminal:
+          type: object
+          required:
+          - state
+          - service
+          - access
+          - active
+          - asset
+          properties:
+            state:
+              type: string
+              enum:
+              - ready
+              - unverified
+              - unbound
+              - no_service
+              - monitor_only
+              - unknown
+            service:
+              type: string
+              enum:
+              - ssh
+              - dropbear
+              - none
+              - unknown
+            access:
+              type: string
+              enum:
+              - allowed
+              - no_grant
+              - grant_expired
+            active:
+              type: integer
+            asset:
+              oneOf:
+              - type: object
+                required:
+                - id
+                - name
+                - verifiedBy
+                - verifiedAt
+                - method
+                - issue
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  verifiedBy:
+                    type: string
+                  verifiedAt:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  method:
+                    type: string
+                  issue:
+                    type: string
+              - type: 'null'
+        update:
+          type: object
+          required:
+          - state
+          - reasons
+          - version
+          - task
+          - request
+          - approve
+          properties:
+            state:
+              type: string
+              enum:
+              - ready
+              - needs_migration
+              - blocked
+              - not_applicable
+              - unknown
+            reasons:
+              type: array
+              items:
+                $ref: '#/components/schemas/Reason'
+            version:
+              type:
+              - string
+              - 'null'
+              description: 更新服务确认的版本
+            task:
+              type: string
+              description: 进行中的升级任务
+            request:
+              type: string
+              enum:
+              - allowed
+              - no_grant
+              - grant_expired
+            approve:
+              type: string
+              enum:
+              - allowed
+              - no_grant
+              - grant_expired
+    TerminalSession:
+      type: object
+      required:
+      - id
+      - user
+      - state
+      - ticket
+      - reason
+      - requestedAt
+      - connectedAt
+      - endedAt
+      - count
+      - unconfirmed
+      - mine
+      properties:
+        id:
+          type: string
+        user:
+          type: string
+        state:
+          type: string
+          enum:
+          - requested
+          - connected
+          - ended
+        ticket:
+          type: string
+        reason:
+          type: string
+        requestedAt:
+          type: string
+          format: date-time
+        connectedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        endedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        count:
+          type: integer
+          description: 窗口数量
+        unconfirmed:
+          type: boolean
+        mine:
+          type: boolean
+    ApprovedRelease:
+      type: object
+      required:
+      - id
+      - component
+      - version
+      - sha256
+      - note
+      - verified
+      properties:
+        id:
+          type: string
+        component:
+          type: string
+        version:
+          type: string
+        sha256:
+          type: string
+        note:
+          type: string
+        verified:
+          type: array
+          items:
+            type: object
+            properties:
+              level:
+                type: string
+              source:
+                type: string
+              profile:
+                type: object
+    Release:
+      type: object
+      required:
+      - id
+      - component
+      - version
+      - sha256
+      - note
+      - verified
+      - issue
+      properties:
+        id:
+          type: string
+        component:
+          type: string
+        version:
+          type: string
+        sha256:
+          type: string
+        note:
+          type: string
+        verified:
+          type: array
+          items:
+            type: object
+            required:
+            - level
+            - source
+            - profile
+            properties:
+              level:
+                type: string
+                enum:
+                - device
+                - container
+              source:
+                type: string
+              profile:
+                type: string
+        issue:
+          type: string
+          description: 不能使用的原因，可以使用时为空
+    TaskStatus:
+      type: string
+      enum:
+      - pending_check
+      - needs_migration
+      - blocked
+      - awaiting_approval
+      - approved
+      - accepted
+      - running
+      - verifying
+      - succeeded
+      - failed
+      - canceled
+      - rolled_back
+    TaskCounts:
+      type: object
+      description: 状态到设备数量。合计等于全部设备
+      additionalProperties:
+        type: integer
+    TaskResult:
+      type: object
+      required:
+      - task_id
+      - device_id
+      - device_name
+      - operation
+      - status
+      - previous_version
+      - target_version
+      - observed_version
+      - started_at
+      - finished_at
+      - duration_ms
+      - error_code
+      - error_message
+      - audit_id
+      - stdout
+      - stderr
+      - exit_code
+      - wave
+      - reasons
+      - result
+      - rolled_back_at
+      properties:
+        task_id:
+          type: string
+        device_id:
+          type: string
+        device_name:
+          type: string
+        operation:
+          type: string
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        previous_version:
+          type:
+          - string
+          - 'null'
+        target_version:
+          type:
+          - string
+          - 'null'
+        observed_version:
+          type:
+          - string
+          - 'null'
+          description: 更新服务确认的实际版本
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        duration_ms:
+          type:
+          - integer
+          - 'null'
+        error_code:
+          type:
+          - string
+          - 'null'
+        error_message:
+          type:
+          - string
+          - 'null'
+        audit_id:
+          type:
+          - string
+          - 'null'
+        stdout:
+          type:
+          - string
+          - 'null'
+          description: 脱敏并限长。没有时为 null
+        stderr:
+          type:
+          - string
+          - 'null'
+        exit_code:
+          type:
+          - integer
+          - 'null'
+        wave:
+          type: integer
+        reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reason'
+        result:
+          type:
+          - object
+          - 'null'
+          description: 取自监控数据的诊断结果
+          additionalProperties: true
+        rolled_back_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    TaskSummary:
+      type: object
+      required:
+      - id
+      - kind
+      - operation
+      - title
+      - reason
+      - component
+      - targetVersion
+      - createdBy
+      - createdAt
+      - startsAt
+      - endsAt
+      - digest
+      - paused
+      - approvals
+      - waves
+      - total
+      - summary
+      - active
+      - mine
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - upgrade
+          - diagnostic
+        operation:
+          type: string
+        title:
+          type: string
+        reason:
+          type: string
+        component:
+          type:
+          - string
+          - 'null'
+        targetVersion:
+          type:
+          - string
+          - 'null'
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        digest:
+          type: string
+        paused:
+          oneOf:
+          - type: object
+            required:
+            - by
+            - reason
+            - at
+            properties:
+              by:
+                type: string
+              reason:
+                type: string
+              at:
+                type: string
+                format: date-time
+          - type: 'null'
+        approvals:
+          type: array
+          items:
+            type: object
+            required:
+            - wave
+            - by
+            - at
+            properties:
+              wave:
+                type: integer
+              by:
+                type: string
+              at:
+                type: string
+                format: date-time
+        waves:
+          type: integer
+        total:
+          type: integer
+        summary:
+          $ref: '#/components/schemas/TaskCounts'
+        active:
+          type: boolean
+        mine:
+          type: boolean
+    TaskDetail:
+      type: object
+      required:
+      - id
+      - kind
+      - operation
+      - title
+      - reason
+      - component
+      - targetVersion
+      - createdBy
+      - createdAt
+      - startsAt
+      - endsAt
+      - digest
+      - paused
+      - approvals
+      - waves
+      - total
+      - summary
+      - active
+      - mine
+      - items
+      - matched
+      - offset
+      - nextOffset
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - upgrade
+          - diagnostic
+        operation:
+          type: string
+        title:
+          type: string
+        reason:
+          type: string
+        component:
+          type:
+          - string
+          - 'null'
+        targetVersion:
+          type:
+          - string
+          - 'null'
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        digest:
+          type: string
+        paused:
+          oneOf:
+          - type: object
+            required:
+            - by
+            - reason
+            - at
+            properties:
+              by:
+                type: string
+              reason:
+                type: string
+              at:
+                type: string
+                format: date-time
+          - type: 'null'
+        approvals:
+          type: array
+          items:
+            type: object
+            required:
+            - wave
+            - by
+            - at
+            properties:
+              wave:
+                type: integer
+              by:
+                type: string
+              at:
+                type: string
+                format: date-time
+        waves:
+          type: integer
+        total:
+          type: integer
+        summary:
+          $ref: '#/components/schemas/TaskCounts'
+        active:
+          type: boolean
+        mine:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskResult'
+        matched:
+          type: integer
+        offset:
+          type: integer
+        nextOffset:
+          type:
+          - integer
+          - 'null'
+        repeated:
+          type: boolean
+          description: 仅提交时返回

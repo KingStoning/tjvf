@@ -95,10 +95,9 @@ func (s *Store) changeSession(id string, change func(*Session)) error {
 	})
 }
 
-// withdrawn 判断会话的授权依据是否仍然成立，返回应当终止的原因。
-// 配置文件暂时无法解析时不终止：误改配置不应中断正在进行的维护，此时已不能打开新会话。
+// withdrawn 判断会话的授权依据是否仍然成立，返回应当终止的原因。监控中心中断时无法判断，不终止。
 func (s *Server) withdrawn(x *Session, v *view) string {
-	if v.cfgErr != nil || v.status.APIDown {
+	if v.status.APIDown {
 		return ""
 	}
 	h, ok := v.snap.ByID[x.NodeID]
@@ -139,7 +138,8 @@ func (s *Server) reconcileSessions(ctx context.Context, all bool) {
 	if err != nil {
 		return // 监控中心不可用时无法判断授权，下一轮再试
 	}
-	client, err := s.bastion(v.cfg, v.cfgErr)
+	// 配置文件无法解析时在这里返回错误，不终止会话：误改配置不应中断正在进行的维护，此时已不能打开新会话。
+	client, err := s.connectBastion(v.cfg, v.cfgErr)
 	for k, list := range groups {
 		var remote []jumpserver.Session
 		if err == nil {
@@ -156,9 +156,8 @@ func (s *Server) reconcileSessions(ctx context.Context, all bool) {
 		}
 		own := make([][]jumpserver.Session, len(list))
 		for _, r := range remote {
-			if i := sessionOwner(list, r.Start); i >= 0 {
-				own[i] = append(own[i], r)
-			}
+			i := sessionOwner(list, r.Start)
+			own[i] = append(own[i], r)
 		}
 		for i := range list {
 			s.settleSession(ctx, client, v, list[i], own[i])
@@ -166,17 +165,14 @@ func (s *Server) reconcileSessions(ctx context.Context, all bool) {
 	}
 }
 
-// sessionOwner 返回堡垒机会话所属的申请：开始之前最近的一次。list 按申请时间排列。
+// sessionOwner 返回堡垒机会话所属的申请：开始之前最近的一次。list 按申请时间排列，查询从第一次申请前一分钟开始。
 // 堡垒机的时钟稍慢时，会话会显得早于申请，此时归入第一次申请。
 func sessionOwner(list []Session, start time.Time) int {
-	owner := -1
+	owner := 0
 	for i, x := range list {
 		if !start.Before(x.RequestedAt.Truncate(time.Second)) {
 			owner = i
 		}
-	}
-	if owner < 0 && !start.Before(list[0].RequestedAt.Add(-clockSkew)) {
-		return 0
 	}
 	return owner
 }

@@ -41,6 +41,7 @@ type Server struct {
 	CredentialsDir string // 访问堡垒机与更新服务的凭据
 	Now            func() time.Time
 	conn           connections
+	upd            service
 }
 
 // Handler 返回路由。地址都以 /api/v1/operations/ 开头，入口代理据此转发。
@@ -56,6 +57,22 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/operations/devices/{id}/terminal/verify", s.write(humanOnly, s.verifyTerminal))
 	mux.HandleFunc("POST /api/v1/operations/devices/{id}/sessions", s.write(humanOnly, s.openTerminal))
 	mux.HandleFunc("POST /api/v1/operations/sessions/{id}/end", s.write(humanOnly, s.endTerminal))
+	mux.HandleFunc("GET /api/v1/operations/releases", s.read(scopeRead, s.listReleases))
+	mux.HandleFunc("GET /api/v1/operations/readiness/report", s.read(humanOnly, s.exportReadiness))
+	mux.HandleFunc("GET /api/v1/operations/diagnostics", s.read(scopeRead, s.listOperations))
+	mux.HandleFunc("GET /api/v1/operations/tasks", s.read(scopeRead, s.listTasks))
+	mux.HandleFunc("GET /api/v1/operations/tasks/{id}", s.read(scopeRead, s.getTask))
+	mux.HandleFunc("GET /api/v1/operations/tasks/{id}/report", s.read(humanOnly, s.exportTask))
+	mux.HandleFunc("POST /api/v1/operations/preflight", s.write(scopeRead, s.previewUpgrade))
+	mux.HandleFunc("POST /api/v1/operations/upgrades", s.write(scopeUpgrade, s.requestUpgrade))
+	mux.HandleFunc("POST /api/v1/operations/diagnostics", s.write(scopeDiagnose, s.runDiagnostic))
+	// 审批、暂停与恢复只接受人员账号，AI 密钥无论有什么权限都不能使用。
+	mux.HandleFunc("POST /api/v1/operations/tasks/{id}/approve", s.write(humanOnly, s.approveTask))
+	mux.HandleFunc("POST /api/v1/operations/tasks/{id}/reject", s.write(humanOnly, s.rejectTask))
+	mux.HandleFunc("POST /api/v1/operations/tasks/{id}/pause", s.write(humanOnly, s.pauseTask))
+	mux.HandleFunc("POST /api/v1/operations/tasks/{id}/resume", s.write(humanOnly, s.resumeTask))
+	mux.HandleFunc("POST /api/v1/operations/tasks/{id}/cancel", s.write(scopeRead, s.cancelTask))
+	mux.HandleFunc("GET /api/v1/operations/audit", s.read(scopeAudit, s.listAudit))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { notFound(w) })
 	return mux
 }
@@ -80,8 +97,10 @@ func (s *Server) Run(ctx context.Context) {
 		}
 		if n%4 == 0 {
 			safely("堡垒机健康检查", func() { s.checkBastion(ctx) })
+			safely("更新服务检查", func() { s.checkUpdater(ctx) })
 		}
 		safely("会话核对", func() { s.reconcileSessions(ctx, n%12 == 0) })
+		safely("任务对账", func() { s.reconcileTasks(ctx) })
 		if n%60 == 0 {
 			safely("资产核对", func() { s.refreshAssets(ctx) })
 		}
@@ -90,8 +109,11 @@ func (s *Server) Run(ctx context.Context) {
 
 // AI 接入密钥的权限名称，与 assist 包一致。
 const (
-	scopeRead = "read"
-	humanOnly = "" // 只接受人员账号
+	scopeRead     = "read"
+	scopeDiagnose = "diagnose"
+	scopeUpgrade  = "upgrade" // 只能申请，不能审批
+	scopeAudit    = "audit"
+	humanOnly     = "" // 只接受人员账号
 )
 
 // view 是一次请求看到的内容：调用者、配置与监控快照。

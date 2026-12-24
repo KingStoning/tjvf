@@ -366,6 +366,12 @@ describe("终端与版本", () => {
 		expect(row("采集终端 002")).toHaveTextContent("旧机采集器 · 版本未知");
 		expect(row("采集终端 002")).toHaveTextContent("需首次迁移");
 		expect(row("云主机 010")).toHaveTextContent("Zabbix Agent · 7.0.33");
+		await user.click(screen.getByText(/台设备需要首次迁移，查看步骤/));
+		expect(screen.getByText(/不需要删除或重新注册/)).toBeVisible();
+		expect(screen.getByRole("link", { name: "导出设备清单" })).toHaveAttribute(
+			"href",
+			"/api/v1/operations/readiness/report",
+		);
 		expect(row("采集终端 019")).toHaveTextContent("不适用");
 	});
 
@@ -463,6 +469,120 @@ describe("终端与版本", () => {
 		await waitFor(() =>
 			expect(row("采集终端 006")).toHaveTextContent("已比对开机标识"),
 		);
+	});
+
+	it("先逐台预检再申请，申请人不能审批自己的申请", async () => {
+		const { user, requests } = renderApp("/admin", { scenario: "operations" });
+		await user.click(await screen.findByRole("button", { name: "版本" }));
+		expect(
+			await screen.findByText("ARMv5TE 软浮点，2.6.39"),
+		).toBeInTheDocument();
+		expect(screen.getByText("安装包签名没有核验")).toBeInTheDocument();
+		// 不满足条件的设备也可以选择，结果会逐台说明原因；没有本地程序的不能选择。
+		expect(screen.getByLabelText("选择 采集终端 019")).toBeDisabled();
+		// 全选只包括筛选后列出的、条件齐全的设备。
+		const filter = screen.getByRole("searchbox", { name: /筛选/ });
+		await user.type(filter, "采集终端 00");
+		const all = screen.getByLabelText("选择列出的全部可升级设备");
+		await user.click(all);
+		expect(
+			screen.getByRole("button", { name: "申请升级（6 台）" }),
+		).toBeEnabled();
+		await user.click(all);
+		await user.clear(filter);
+		for (const name of ["采集终端 001", "采集终端 002", "采集终端 007"]) {
+			await user.click(screen.getByLabelText(`选择 ${name}`));
+		}
+		await user.click(screen.getByLabelText("选择 云主机 010"));
+		await user.click(screen.getByRole("button", { name: "申请升级（4 台）" }));
+		const dialog = await screen.findByRole("dialog");
+		const inside = within(dialog);
+		await user.selectOptions(
+			inside.getByLabelText("目标版本"),
+			"collector-1.2.0-armv5te-soft",
+		);
+		await user.click(inside.getByRole("button", { name: "逐台预检" }));
+		expect(await inside.findByText(/共 4 台，其中 2 台可以升级/)).toBeVisible();
+		expect(inside.getByText("待审批 2")).toBeVisible();
+		expect(inside.getByText("阻塞 1")).toBeVisible();
+		expect(inside.getByText("需首次迁移 1")).toBeVisible();
+		expect(inside.getByText("磁盘已满或接近写满")).toBeVisible();
+		expect(
+			requests.some(({ path }) => path.endsWith("/operations/upgrades")),
+		).toBe(false);
+
+		// 改动任何一项后必须重新预检。
+		await user.selectOptions(inside.getByLabelText(/^每批数量/), "10");
+		expect(inside.queryByText(/共 4 台/)).toBeNull();
+		await user.click(inside.getByRole("button", { name: "逐台预检" }));
+		await user.type(await inside.findByLabelText("原因"), "修复上报问题");
+		await user.click(
+			inside.getByRole("button", { name: "提交申请（2 台可升级）" }),
+		);
+		const task = within(await screen.findByRole("dialog"));
+		expect(await task.findByText("原因：修复上报问题")).toBeVisible();
+		expect(await task.findByText(/申请人不能审批自己的申请/)).toBeVisible();
+		expect(task.queryByRole("button", { name: /^批准/ })).toBeNull();
+		await user.click(task.getByRole("button", { name: "取消任务" }));
+		expect(await task.findByText("已取消 2")).toBeVisible();
+	});
+
+	it("分批审批，暂停与恢复须填写原因", async () => {
+		const { user, requests } = renderApp("/admin", { scenario: "operations" });
+		await user.click(await screen.findByRole("button", { name: "版本" }));
+		await user.click(
+			(await screen.findAllByRole("button", { name: /^查看/ }))[0],
+		);
+		const task = within(await screen.findByRole("dialog"));
+		expect(await task.findByText(/由 AI:升级助手 申请/)).toBeVisible();
+		await user.click(await task.findByRole("button", { name: "批准第 1 批" }));
+		expect(
+			await task.findByRole("button", { name: "批准第 2 批" }),
+		).toBeVisible();
+		expect(
+			requests.find(({ path }) => path.endsWith("/approve"))?.init?.body,
+		).toBe(JSON.stringify({ digest: "digest-t-demo-2", wave: 1 }));
+		const pause = task.getByRole("button", { name: "暂停" });
+		expect(pause).toBeDisabled();
+		await user.type(task.getByLabelText("原因"), "先观察");
+		await user.click(pause);
+		expect(
+			await task.findByText(/已由admin暂停：先观察。后续批次不会执行/),
+		).toBeVisible();
+		await user.type(task.getByLabelText("原因"), "正常");
+		await user.click(task.getByRole("button", { name: "恢复" }));
+		await waitFor(() => expect(task.queryByText(/先观察/)).toBeNull());
+	});
+
+	it("结果覆盖全部 10 台设备，受理不当作成功", async () => {
+		const { user } = renderApp("/admin", { scenario: "operations" });
+		await user.click(await screen.findByRole("button", { name: "版本" }));
+		await user.click(
+			(await screen.findAllByRole("button", { name: /^查看/ }))[1],
+		);
+		const task = within(await screen.findByRole("dialog"));
+		for (const text of [
+			"成功 4",
+			"需首次迁移 2",
+			"阻塞 2",
+			"失败 1",
+			"待核验 1",
+		]) {
+			expect(await task.findByText(text)).toBeVisible();
+		}
+		expect(task.getAllByRole("listitem")).toHaveLength(10);
+		const failed = task.getByText("安装程序返回错误").closest("li");
+		expect(failed).toHaveTextContent("升级前 1.1.0 · 目标 1.2.0 · 实际 1.1.0");
+		await user.selectOptions(task.getByLabelText("按状态筛选"), "blocked");
+		await waitFor(() => expect(task.getAllByRole("listitem")).toHaveLength(2));
+		// 筛选后数量仍覆盖全部设备。
+		expect(task.getByText("成功 4")).toBeVisible();
+		expect(task.getByRole("link", { name: "导出报告" })).toHaveAttribute(
+			"href",
+			"/api/v1/operations/tasks/t-demo-1/report?status=blocked",
+		);
+		await user.click(task.getByRole("button", { name: "取消任务" }));
+		expect(await task.findByText(/平台不支持中途取消/)).toBeVisible();
 	});
 
 	it("运维服务停止时只影响这两页", async () => {

@@ -138,7 +138,8 @@ it("中英文文案的键一致", () => {
 		);
 	const shared = (value: object) =>
 		[...new Set(keys(value))]
-			.filter((key) => !key.startsWith("errorCode"))
+			// 服务端给出中文说明，只有英文需要按代码翻译。
+			.filter((key) => !/^(error|reason)Code/.test(key))
 			.sort();
 	expect(shared(en)).toEqual(shared(zh));
 });

@@ -35,7 +35,9 @@ export function AuditPanel() {
 					</TableHeader>
 					<TableBody>
 						{data.items.map((record) => (
-							<TableRow key={record.auditId}>
+							<TableRow
+								key={`${record.auditId}${record.event}${record.target}`}
+							>
 								<TableCell className="whitespace-nowrap tabular-nums">
 									{formatTime(Date.parse(record.time))}
 								</TableCell>
@@ -50,8 +52,10 @@ export function AuditPanel() {
 								</TableCell>
 								<TableCell
 									className={cn("whitespace-nowrap", {
-										"text-red-600 dark:text-red-500":
-											record.result !== "success",
+										"text-red-600 dark:text-red-500": [
+											"failed",
+											"denied",
+										].includes(record.result),
 									})}
 								>
 									{t(`admin.audit.results.${record.result}`)}

@@ -198,9 +198,14 @@ func TestVerificationNeedsTheSameMachine(t *testing.T) {
 	if code, body := d.call("admin", "POST", "/devices/old-02/terminal", obj{"service": "ssh", "assetId": jmstest.AssetA}); code != 409 || !strings.Contains(message(body), "已绑定到其他设备") {
 		t.Errorf("%d %v", code, body)
 	}
-	// 设备撤销后不再占用资产；它重新接入时须重新绑定。
+	// 设备撤销后不再占用资产；它重新接入时须重新绑定。监控中断时不能断定设备已撤销。
 	revoked := d.hosts[0]
 	d.hosts = d.hosts[1:]
+	d.env.status.APIDown = true
+	if code, body := d.call("admin", "POST", "/devices/old-02/terminal", obj{"service": "ssh", "assetId": jmstest.AssetA}); code == 200 {
+		t.Errorf("监控中断时让出了资产: %v", body)
+	}
+	d.env.status.APIDown = false
 	if code, body := d.call("admin", "POST", "/devices/old-02/terminal", obj{"service": "ssh", "assetId": jmstest.AssetA}); code != 200 {
 		t.Errorf("%d %v", code, body)
 	}
@@ -226,7 +231,16 @@ func TestTerminalIsRefusedWhenAnyConditionFails(t *testing.T) {
 		code          int
 		change        func(d *desk)
 	}{
-		{"功能关闭", CheckFeature, 403, func(d *desk) { d.configure(obj{"grants": []obj{grant("OPS-1", "panel-admin", nil)}}) }},
+		{"没有配置", CheckFeature, 403, func(d *desk) { d.configure(obj{"grants": []obj{grant("OPS-1", "panel-admin", nil)}}) }},
+		{"功能关闭", CheckFeature, 403, func(d *desk) {
+			d.configure(obj{"terminal": obj{"enabled": false, "bastion": "https://bastion.example.com", "api": d.jms.URL, "ca": "ca.pem"}, "grants": []obj{grant("OPS-1", "panel-admin", nil)}})
+			if code, _ := d.call("admin", "GET", "/assets?q=demo", nil); code != 503 {
+				d.Errorf("功能关闭时仍可查询资产: %d", code)
+			}
+			if code, _ := d.call("admin", "POST", "/devices/old-02/terminal", obj{"service": "ssh", "assetId": jmstest.AssetB}); code != 503 {
+				d.Errorf("功能关闭时仍可绑定资产: %d", code)
+			}
+		}},
 		{"配置有误", CheckFeature, 403, func(d *desk) { d.configure("{") }},
 		{"堡垒机停止", CheckBastion, 503, func(d *desk) { d.jms.Change(func(s *jmstest.Server) { s.Down = true }) }},
 		{"凭据无效", CheckBastion, 503, func(d *desk) { d.write(filepath.Join(d.secrets, bastionSecret), "x:y") }},
@@ -246,11 +260,16 @@ func TestTerminalIsRefusedWhenAnyConditionFails(t *testing.T) {
 		{"只授权升级", CheckGrant, 403, func(d *desk) { d.allow(grant("OPS-1", "panel-admin", obj{"actions": []string{"request", "approve"}})) }},
 		{"授权到期", CheckGrant, 403, func(d *desk) { d.allow(grant("OPS-1", "panel-admin", obj{"expiresAt": "2026-12-25T07:59:59Z"})) }},
 		{"堡垒机没有该用户", CheckUser, 403, func(d *desk) { d.jms.Change(func(s *jmstest.Server) { s.Users = nil }) }},
+		{"堡垒机用户未激活", CheckUser, 403, func(d *desk) { d.jms.Change(func(s *jmstest.Server) { s.Users[0]["is_active"] = false }) }},
+		{"堡垒机用户被锁定", CheckUser, 403, func(d *desk) { d.jms.Change(func(s *jmstest.Server) { s.Users[0]["login_blocked"] = true }) }},
 		{"堡垒机用户停用", CheckUser, 403, func(d *desk) { d.jms.Change(func(s *jmstest.Server) { s.Users[0]["is_valid"] = false }) }},
 		{"没有启用 MFA", CheckMFA, 403, func(d *desk) { d.jms.Change(func(s *jmstest.Server) { s.Users[0]["mfa_enabled"] = false }) }},
 		{"堡垒机没有授权", CheckPermission, 403, func(d *desk) { d.jms.Change(func(s *jmstest.Server) { delete(s.Perms, perm) }) }},
 		{"直接使用 root", CheckAccount, 403, func(d *desk) {
 			d.jms.Change(func(s *jmstest.Server) { s.Perms[perm] = []map[string]any{jmstest.Ops, jmstest.Root} })
+		}},
+		{"没有标为特权的 root", CheckAccount, 403, func(d *desk) {
+			d.jms.Change(func(s *jmstest.Server) { s.Perms[perm] = []map[string]any{jmstest.PlainRoot} })
 		}},
 		{"其他特权账号", CheckAccount, 403, func(d *desk) {
 			d.jms.Change(func(s *jmstest.Server) { s.Perms[perm] = []map[string]any{jmstest.Wheel} })
@@ -373,8 +392,9 @@ func TestSessionLifecycle(t *testing.T) {
 		t.Errorf("还有一个窗口没有关闭: %v", x)
 	}
 	d.jms.Disconnect(two)
+	closed := d.now.UTC().Format(time.RFC3339)
 	d.after(5 * time.Second)
-	if x := d.session(); x["state"] != "ended" || x["reason"] != "closed" || x["endedAt"] == nil {
+	if x := d.session(); x["state"] != "ended" || x["reason"] != "closed" || x["endedAt"] != closed {
 		t.Errorf("%v", x)
 	}
 	// 同一地址再次连接时恢复跟踪。
@@ -397,6 +417,25 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 	if len(d.jms.Killed) != 0 {
 		t.Errorf("不应终止正常的会话: %v", d.jms.Killed)
+	}
+}
+
+// 用户直接在堡垒机中打开的会话不归面板管理，撤权时也不终止。
+func TestSessionsOpenedInBastionAreLeftAlone(t *testing.T) {
+	d := setupTerminal(t)
+	d.bind()
+	d.jms.Change(func(s *jmstest.Server) { s.AllDates = true })
+	d.jms.Connect(jmstest.AssetA)
+	d.now = d.now.Add(10 * time.Minute)
+	d.open()
+	d.after(5 * time.Second)
+	if x := d.session(); x["state"] != "requested" || x["count"] != 0.0 {
+		t.Errorf("%v", x)
+	}
+	d.allow()
+	d.after(5 * time.Second)
+	if len(d.jms.Killed) != 0 {
+		t.Errorf("终止了不是从面板打开的会话: %v", d.jms.Killed)
 	}
 }
 
@@ -426,11 +465,21 @@ func TestRevocationTerminatesLiveSessions(t *testing.T) {
 		{"撤销授权", "grant_revoked", func(d *desk) { d.allow() }},
 		{"授权到期", "grant_expired", func(d *desk) { d.allow(grant("OPS-1", "panel-admin", obj{"expiresAt": "2026-12-25T08:00:07Z"})) }},
 		{"关闭功能", "feature_off", func(d *desk) {
-			d.configure(obj{"terminal": obj{"enabled": true, "bastion": "https://bastion.example.com", "api": d.jms.URL, "ca": "ca.pem"}})
-			d.allow()
+			d.configure(obj{"terminal": obj{"enabled": false, "bastion": "https://bastion.example.com", "api": d.jms.URL, "ca": "ca.pem"}, "grants": []obj{grant("OPS-1", "panel-admin", nil)}})
 		}},
 		{"撤销设备", "device_revoked", func(d *desk) { d.hosts = d.hosts[1:] }},
 		{"解除绑定", "binding_changed", func(d *desk) { d.call("admin", "POST", "/devices/old-01/terminal", obj{"service": "ssh"}) }},
+		{"改绑并立即核验", "binding_changed", func(d *desk) {
+			d.call("admin", "POST", "/devices/old-01/terminal", obj{"service": "ssh", "assetId": jmstest.AssetB})
+			d.call("admin", "POST", "/devices/old-01/terminal/verify", obj{"note": "机房现场核对序列号"})
+			if d.state() != "ready" {
+				t.Fatal("没有完成改绑")
+			}
+		}},
+		{"资产指向别的机器", "binding_changed", func(d *desk) {
+			d.jms.Change(func(s *jmstest.Server) { s.Assets[jmstest.AssetA]["address"] = "other-machine" })
+			d.srv.refreshAssets(t.Context())
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := setupTerminal(t)
@@ -445,7 +494,7 @@ func TestRevocationTerminatesLiveSessions(t *testing.T) {
 			}
 			d.after(5 * time.Second)
 			x := d.srv.Store.Sessions()[0]
-			if x.State != SessionEnded || c.reason != "feature_off" && x.Reason != c.reason {
+			if x.State != SessionEnded || x.Reason != c.reason {
 				t.Errorf("%+v", x)
 			}
 			if log := d.audits(); !strings.Contains(log, "terminal.terminate|系统|old-01|OPS-2026-1|requested|"+x.Reason) || !strings.Contains(log, "terminal.end|系统|old-01|OPS-2026-1|success|"+x.Reason) {

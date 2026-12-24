@@ -1,13 +1,17 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type {
 	Feature,
 	OperationsDevice,
+	TaskCounts,
+	TaskStatus,
 	TerminalState,
 	UpdateState,
 } from "@/types/operations";
+import { TASK_STATUSES } from "@/types/operations";
 
 const TONES = {
 	good: "border-transparent bg-green-800 text-white",
@@ -33,6 +37,35 @@ export const UPDATE_TONE: Record<UpdateState, Tone> = {
 	not_applicable: "plain",
 	unknown: "plain",
 };
+
+export const TASK_TONE: Record<TaskStatus, Tone> = {
+	pending_check: "plain",
+	needs_migration: "warn",
+	blocked: "bad",
+	awaiting_approval: "warn",
+	approved: "plain",
+	accepted: "plain",
+	running: "plain",
+	verifying: "warn",
+	succeeded: "good",
+	failed: "bad",
+	canceled: "plain",
+	rolled_back: "bad",
+};
+
+/** 各状态的数量。按固定顺序列出，合计等于设备总数。 */
+export function Counts({ counts }: { counts: TaskCounts }) {
+	const { t } = useTranslation();
+	return (
+		<div className="flex flex-wrap gap-1">
+			{TASK_STATUSES.filter((status) => counts[status]).map((status) => (
+				<StateBadge key={status} tone={TASK_TONE[status]}>
+					{t(`operations.task.statuses.${status}`)} {counts[status]}
+				</StateBadge>
+			))}
+		</div>
+	);
+}
 
 /** 状态标签。始终带文字，不只靠颜色区分。 */
 export function StateBadge({
@@ -97,6 +130,29 @@ export function FeatureNotice({
 				: t("operations.feature.problem", { reason: feature.message })}
 		</p>
 	);
+}
+
+/** 按名称、编号或分组筛选设备。返回筛选框与命中的设备。 */
+export function useDeviceFilter(devices: OperationsDevice[]) {
+	const { t } = useTranslation();
+	const [text, setText] = useState("");
+	const wanted = text.trim().toLowerCase();
+	const shown = devices.filter((device) =>
+		[device.name, device.id, ...device.groups.map((group) => group.name)].some(
+			(value) => value.toLowerCase().includes(wanted),
+		),
+	);
+	const input = (
+		<Input
+			type="search"
+			aria-label={t("operations.filter")}
+			placeholder={t("operations.filter")}
+			value={text}
+			onChange={(e) => setText(e.target.value)}
+			className="mb-3 max-w-xs"
+		/>
+	);
+	return { shown, input };
 }
 
 export function DeviceCell({ device }: { device: OperationsDevice }) {

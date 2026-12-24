@@ -18,6 +18,7 @@ import {
 	PanelHeader,
 	StateBadge,
 	TERMINAL_TONE,
+	useDeviceFilter,
 } from "./parts";
 import { TerminalDialog } from "./TerminalDialog";
 import { RegisterForm, VerifyForm } from "./TerminalForms";
@@ -32,6 +33,7 @@ export function TerminalPanel() {
 		action: Action;
 		device: OperationsDevice;
 	} | null>(null);
+	const { shown, input } = useDeviceFilter(query.data?.items ?? []);
 	const close = () => setOpen(null);
 	const enabled = query.data?.features.terminal.status === "ok";
 	return (
@@ -46,12 +48,13 @@ export function TerminalPanel() {
 					off={t("operations.terminal.off")}
 				/>
 			)}
+			{input}
 			<AdminSection
 				query={query}
 				isEmpty={(data) => data.items.length === 0}
 				empty={t("admin.devices.none")}
 			>
-				{(data) => (
+				{() => (
 					<Table>
 						<TableHeader>
 							<TableRow>
@@ -64,7 +67,7 @@ export function TerminalPanel() {
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{data.items.map((device) => (
+							{shown.map((device) => (
 								<DeviceRow
 									key={device.id}
 									device={device}

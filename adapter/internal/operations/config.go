@@ -37,7 +37,9 @@ var (
 type Config struct {
 	Terminal TerminalConfig `json:"terminal"`
 	Updates  UpdateConfig   `json:"updates"`
-	Grants   []Grant        `json:"grants"`
+	// Diagnostics 是批准由更新服务执行的只读诊断编号。取自监控数据的诊断始终可用。
+	Diagnostics []string `json:"diagnostics"`
+	Grants      []Grant  `json:"grants"`
 }
 
 // TerminalConfig 是堡垒机的接入参数。凭据放在单独的密钥文件中。
@@ -53,6 +55,8 @@ type UpdateConfig struct {
 	Enabled bool   `json:"enabled"`
 	API     string `json:"api"`
 	CA      string `json:"ca"`
+	// SelfApproval 允许同一账号审批自己的申请，只适合一个人管理的场合。
+	SelfApproval bool `json:"selfApproval"`
 }
 
 // Grant 是一条限时授权。
@@ -100,15 +104,20 @@ func LoadConfig(dir string) (*Config, error) {
 
 func (c *Config) validate() error {
 	bad := func(format string, a ...any) error { return fmt.Errorf(configName+"："+format, a...) }
-	if t := c.Terminal; t.Enabled && (!origin(t.Bastion) || t.API != "" && !origin(t.API)) {
+	if t := c.Terminal; (t.Enabled || t.Bastion != "") && (!origin(t.Bastion) || t.API != "" && !origin(t.API)) {
 		return bad("terminal.bastion 应为 https 地址，不带路径")
 	}
-	if u := c.Updates; u.Enabled && !origin(u.API) {
+	if u := c.Updates; (u.Enabled || u.API != "") && !origin(u.API) {
 		return bad("updates.api 应为 https 地址，不带路径")
 	}
 	for _, name := range []string{c.Terminal.CA, c.Updates.CA} {
 		if name != "" && name != filepath.Base(name) {
 			return bad("ca 只写文件名，证书与本文件放在同一目录")
+		}
+	}
+	for _, id := range c.Diagnostics {
+		if !idPattern.MatchString(id) {
+			return bad("diagnostics 应为诊断编号的列表")
 		}
 	}
 	seen := map[string]bool{}

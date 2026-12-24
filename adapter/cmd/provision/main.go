@@ -21,6 +21,7 @@ const usage = `用法：
   provision init                      初始化或校正监控中心，可重复执行
   provision device --id ... --name ...  登记一台设备，凭据只输出一次
   provision viewer --name ... --groups 旧固件,VPS  创建只读访客，密码从标准输入读取
+  provision admin --name ...            创建另一个管理员，例如升级审批人，密码从标准输入读取
   provision inventory [--compare 文件]  导出升级核对清单，或与升级前的清单比较。只读，由 scripts/upgrade.sh 调用
 `
 
@@ -101,9 +102,9 @@ func run(args []string) error {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetEscapeHTML(false)
 		return enc.Encode(creds)
-	case "viewer":
+	case "viewer", "admin":
 		name := fs.String("name", "", "用户名")
-		groups := fs.String("groups", "", "展示分组，逗号分隔")
+		groups := fs.String("groups", "", "展示分组，逗号分隔，仅用于访客")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -115,6 +116,9 @@ func run(args []string) error {
 			return err
 		}
 		defer runner.Logout(ctx)
+		if args[0] == "admin" {
+			return runner.AddAdmin(ctx, *name, password)
+		}
 		return runner.AddViewer(ctx, *name, password, strings.Split(*groups, ","))
 	case "inventory":
 		data := fs.String("data", "/data", "状态文件所在目录")

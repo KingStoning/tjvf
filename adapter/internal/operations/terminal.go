@@ -73,12 +73,20 @@ type connections struct {
 	health    error
 }
 
-// bastion 返回当前配置对应的客户端。
+// bastion 返回堡垒机客户端。功能关闭时不能使用。
 func (s *Server) bastion(cfg *Config, cfgErr error) (*jumpserver.Client, error) {
+	if cfgErr == nil && !cfg.Terminal.Enabled {
+		return nil, errBastionOff
+	}
+	return s.connectBastion(cfg, cfgErr)
+}
+
+// connectBastion 不论功能是否开启都返回客户端，用来核对和终止已有的会话。
+func (s *Server) connectBastion(cfg *Config, cfgErr error) (*jumpserver.Client, error) {
 	if cfgErr != nil {
 		return nil, cfgErr
 	}
-	if !cfg.Terminal.Enabled {
+	if cfg.Terminal.Bastion == "" {
 		return nil, errBastionOff
 	}
 	credential, err := config.ReadSecret(filepath.Join(s.CredentialsDir, bastionSecret))

@@ -332,6 +332,22 @@
 					"close": "End terminal",
 					"terminate": "Terminate terminal session",
 					"end": "Terminal ended"
+				},
+				"update": {
+					"request": "Request upgrade",
+					"approve": "Approve upgrade",
+					"reject": "Reject upgrade",
+					"pause": "Pause task",
+					"resume": "Resume task",
+					"cancel": "Cancel task",
+					"expire": "Task expired",
+					"hold": "Held before running",
+					"dispatch": "Sent to update service",
+					"result": "Upgrade result"
+				},
+				"diagnostic": {
+					"run": "Run diagnostic",
+					"result": "Diagnostic result"
 				}
 			},
 			"results": {
@@ -603,9 +619,155 @@
 				"not_applicable": "Not applicable",
 				"unknown": "Cannot tell"
 			},
-			"reasons": {
-				"no_updater": "Not connected to an update service; a device administrator must complete the first migration"
+			"devices": "Devices and conditions",
+			"devicesHint": "Devices that do not qualify show the reason. Nothing is fixed automatically.",
+			"noRequestGrant": "Your account may not request upgrades. Grants are kept in operations.json on the server.",
+			"request": "Request upgrade ({{count}})",
+			"inProgress": "View task in progress",
+			"select": "Select {{name}}",
+			"selectReady": "Select all listed devices that can be upgraded"
+		},
+		"release": {
+			"none": "No versions approved yet. Approved versions are kept in releases.json on the server.",
+			"version": "Approved version",
+			"state": "Update service",
+			"verified": "Verified on",
+			"usable": "Installable",
+			"unusable": "Unusable",
+			"notVerified": "Not verified anywhere yet, cannot be used",
+			"levels": {
+				"device": "Device",
+				"container": "Container"
+			},
+			"issues": {
+				"service_unavailable": "The update service is unavailable",
+				"release_missing": "Not offered by the update service",
+				"digest_mismatch": "The package does not match the approved digest",
+				"signature_invalid": "Invalid package signature",
+				"signature_unknown": "Package signature not verified"
 			}
+		},
+		"upgrade": {
+			"title": "Request upgrade for {{count}} devices",
+			"description": "Devices are checked one by one before the request goes to an approver. Only approved versions can be chosen; commands and download addresses are not accepted.",
+			"release": "Target version",
+			"choose": "Choose a version",
+			"start": "Start",
+			"startHint": "Leave empty to start once approved.",
+			"window": "Maintenance window",
+			"batch": "Batch size",
+			"batchHint": "The first batch is always one device.",
+			"preflight": "Check devices",
+			"previewed": "{{ready}} of {{count}} devices can be upgraded. Window: {{start}} to {{end}}, nothing runs afterwards.",
+			"submit": "Submit request ({{count}} ready)"
+		},
+		"task": {
+			"title": "Tasks",
+			"hint": "Accepted does not mean installed. Success needs the version confirmed by the update service and two consecutive normal samples.",
+			"none": "No tasks yet",
+			"content": "Task",
+			"result": "Devices",
+			"createdBy": "Requested by",
+			"view": "View",
+			"newer": "Newer",
+			"older": "Older",
+			"kinds": {
+				"upgrade": "Upgrade",
+				"diagnostic": "Diagnostic"
+			},
+			"total": "{{count}} devices",
+			"paused": "paused",
+			"wave": "batch {{count}}",
+			"versions": "before {{previous}} · target {{target}} · actual {{observed}}",
+			"seconds": "{{count}} s",
+			"meta": "Requested by {{by}}. Window {{start}} to {{end}}",
+			"why": "Reason: {{reason}}",
+			"pausedBy": "Paused by {{by}}: {{reason}}. Later batches will not run.",
+			"filter": "Filter by status",
+			"all": "All {{count}} devices",
+			"export": "Export report",
+			"needApprover": "Awaiting approval. Your account may not approve these devices.",
+			"notSelf": "Awaiting another approver. You cannot approve your own request.",
+			"approveHint": "Batch {{wave}} has {{count}} devices awaiting approval. Check devices, version and time first.",
+			"approve": "Approve batch {{count}}",
+			"reasonHint": "Enter a reason first",
+			"actions": {
+				"reject": "Reject",
+				"pause": "Pause",
+				"resume": "Resume"
+			},
+			"cancel": "Cancel task",
+			"cancelAny": "Devices not started are canceled at once; running ones are stopped by the update service.",
+			"cancelQueued": "Devices not started are canceled at once. The update service cannot stop running ones.",
+			"statuses": {
+				"pending_check": "To be checked",
+				"needs_migration": "Needs first migration",
+				"blocked": "Blocked",
+				"awaiting_approval": "Awaiting approval",
+				"approved": "Approved",
+				"accepted": "Accepted",
+				"running": "Running",
+				"verifying": "To be verified",
+				"succeeded": "Succeeded",
+				"failed": "Failed",
+				"canceled": "Canceled",
+				"rolled_back": "Rolled back"
+			}
+		},
+		"filter": "Filter by name, ID or group",
+		"migration": {
+			"title": "{{count}} devices need a first migration, show steps",
+			"export": "Export device list",
+			"steps": [
+				"Check that the vendor has an official maintenance method and that a failed upgrade can be recovered. Otherwise keep the current version; monitoring continues.",
+				"A device administrator connects the device to the update service through the vendor's process or on site. The panel cannot do this and will not keep trying.",
+				"Register the device ID shown here in the update service, with architecture, word size, byte order, float ABI, kernel, BusyBox and firmware model.",
+				"Keep the existing litemon.conf on the device. Its ID and key do not change; do not delete or register it again.",
+				"Return here and check that the device can be upgraded, then upgrade one device and confirm that its data is continuous."
+			]
 		}
+	},
+	"reasonCode": {
+		"no_updater": "Not connected to an update service; a device administrator must complete the first migration",
+		"service_unavailable": "The update service is unavailable, cannot tell",
+		"offline": "Device offline",
+		"monitoring_unknown": "Monitoring data is not reliable right now",
+		"updater_offline": "The update service cannot reach the device",
+		"component_mismatch": "The update service has a different program on record",
+		"wrong_component": "This version is for a different program",
+		"version_unknown": "Current version unknown",
+		"already_current": "Already at the target version",
+		"release_missing": "Not offered by the update service",
+		"digest_mismatch": "The package does not match the approved digest",
+		"signature_invalid": "Invalid package signature",
+		"signature_unknown": "Package signature not verified",
+		"profile_unknown": "Hardware and software details are incomplete",
+		"not_verified_here": "The version has not been verified on this combination",
+		"disk_full": "Disk full or nearly full",
+		"disk_readonly": "Data partition is read-only",
+		"disk_missing": "Data partition not mounted",
+		"space_low": "Not enough free space",
+		"space_unknown": "Free space unknown",
+		"power_low": "Power condition not met",
+		"power_unknown": "Power condition unknown",
+		"no_rollback": "No way to recover",
+		"rollback_unknown": "Recovery options unknown",
+		"another_task": "Another upgrade is in progress",
+		"not_applicable": "Nothing installed on the device",
+		"window_expired": "The maintenance window has passed, nothing was run",
+		"approval_expired": "Not approved in time, nothing was run",
+		"submit_unknown": "Sent, the update service has not confirmed receipt",
+		"submit_failed": "The update service never received the task, the device is unchanged",
+		"job_missing": "The update service no longer knows this task, check the device by hand",
+		"state_unknown": "The update service returned an unknown state, check the device by hand",
+		"verifying": "Installed, confirming version and reports",
+		"version_pending": "Waiting for the update service to refresh the version",
+		"no_samples": "Version updated, waiting for two consecutive normal samples",
+		"version_mismatch": "Reported as finished, but the actual version is not the target",
+		"verify_timeout": "Not confirmed for a long time, check the device by hand",
+		"release_withdrawn": "The version is no longer approved",
+		"device_revoked": "Device revoked",
+		"partial": "Some values were not collected and are left empty",
+		"no_data": "Only reachability is monitored"
 	}
 }

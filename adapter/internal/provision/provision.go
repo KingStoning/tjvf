@@ -526,3 +526,19 @@ func (r *Runner) AddViewer(ctx context.Context, name, password string, displayGr
 	}
 	return r.call(ctx, "user.create", map[string]any{"username": name, "passwd": password, "roleid": role, "usrgrps": groups}, nil)
 }
+
+// AddAdmin 创建另一个管理员。终端、申请与审批升级仍须在 operations.json 中单独授权。
+func (r *Runner) AddAdmin(ctx context.Context, name, password string) error {
+	role, err := r.lookup(ctx, "role.get", "roleid", "name", roleAdmin)
+	if err != nil {
+		return err
+	}
+	group, err := r.lookup(ctx, "usergroup.get", "usrgrpid", "name", groupAdmins)
+	if err != nil {
+		return err
+	}
+	if role == "" || group == "" {
+		return errors.New("请先执行 init")
+	}
+	return r.call(ctx, "user.create", map[string]any{"username": name, "passwd": password, "roleid": role, "usrgrps": []map[string]string{{"usrgrpid": group}}}, nil)
+}
