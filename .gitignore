@@ -1,0 +1,34 @@
+# 密钥与本地配置：仓库只保留样例
+deploy/.env
+deploy/secrets/*
+!deploy/secrets/README.md
+!deploy/secrets/.gitkeep
+*.key
+*.pem
+!web/.cert/*.pem
+collector/gateway/registry.json
+
+# 构建产物
+collector/build/
+adapter/bin/
+collector/gateway/bin/
+/dist/
+*.o
+*.su
+
+# 测试输出
+/tests/visual/.cache/
+/tests/visual/out/
+/tests/load/out/
+/coverage/
+coverage.out
+playwright-report/
+test-results/
+
+# 依赖与编辑器
+node_modules/
+.DS_Store
+.idea/
+.vscode/
+*.swp
+__pycache__/
