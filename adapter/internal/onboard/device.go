@@ -29,6 +29,11 @@ var templates = map[string]string{
 	KindPing:      "LiteMon Reachability",
 }
 
+// minGatewayInterval 保证网关故障时先判定网关中断，不会逐台误报失联。
+// 网关心跳超过 45 秒判定中断，Zabbix 每 30 秒检查一次，最迟在停止后 75 秒触发。
+// 设备最早在停止后 2 个周期触发，因此 2 个周期须超过 75 秒。
+const minGatewayInterval = 40
+
 var (
 	// ErrInvalid 表示参数无效，说明可直接展示。
 	ErrInvalid = errors.New("参数无效")
@@ -83,9 +88,8 @@ func Create(ctx context.Context, api API, token string, d Device) (*Credentials,
 		return nil, fmt.Errorf("%w：设备编号只能使用字母、数字、点、下划线和连字符", ErrInvalid)
 	case d.Interval < 10 || d.Interval > 3600:
 		return nil, fmt.Errorf("%w：采样周期应为 10 到 3600 秒", ErrInvalid)
-	case d.Gateway != "" && d.Interval < 20:
-		// 网关心跳 45 秒判定中断。设备的 3 个周期须更长，否则网关故障时会先逐台误报失联。
-		return nil, fmt.Errorf("%w：经网关采集时采样周期不能小于 20 秒", ErrInvalid)
+	case d.Gateway != "" && d.Interval < minGatewayInterval:
+		return nil, fmt.Errorf("%w：经网关采集时采样周期不能小于 %d 秒", ErrInvalid, minGatewayInterval)
 	case (d.Kind == KindSNMP || d.Kind == KindPing) && d.Address == "":
 		return nil, fmt.Errorf("%w：%s 类型需要设备地址", ErrInvalid, d.Kind)
 	}

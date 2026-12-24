@@ -81,14 +81,17 @@ install_package() {
 		curl -fsS --max-time 60 -o "$work/release.rpm" "$repo/rhel/$major/$(uname -m)/zabbix-release-latest-7.0.el$major.noarch.rpm" ||
 			die "Zabbix 官方仓库没有适用于 EL $major 的版本，或无法连接"
 		rpm -U --quiet "$work/release.rpm"
-		if command -v dnf >/dev/null 2>&1; then dnf install -y -q zabbix-agent >/dev/null; else yum install -y -q zabbix-agent >/dev/null; fi
+		# EPEL 中的同名软件包结构不同，只用官方仓库。
+		manager=dnf
+		command -v dnf >/dev/null 2>&1 || manager=yum
+		"$manager" install -y -q --disablerepo='epel*' zabbix-agent >/dev/null || die "安装 zabbix-agent 失败，安装码未使用，可稍后重试"
 		;;
 	*) die "尚未支持 ${PRETTY_NAME:-此系统}。请先自行安装 zabbix-agent 7.0，再执行本命令" ;;
 	esac
 }
 
 agent() {
-	[ "$(id -u)" = 0 ] || die "需要 root 权限"
+	[ "$(id -u)" = 0 ] || die "需要 root 权限。请先执行 sudo -i，再运行本命令"
 	[ "$(uname -s)" = Linux ] || die "只支持 Linux"
 	[ -d /run/systemd/system ] || die "当前系统没有使用 systemd"
 	check_space /var 102400
@@ -100,7 +103,7 @@ agent() {
 	install_package
 	# 软件包就绪后才使用安装码，避免下载失败时浪费一次。
 	mac=$(cat /sys/class/net/*/address 2>/dev/null | grep -v '^00:00:00:00:00:00$' | sort | head -n 1)
-	redeem "$(cat /etc/machine-id 2>/dev/null)/$(plain "$(hostname)")/$mac" "$(default_interface)"
+	redeem "$(cat /etc/machine-id 2>/dev/null)/$(plain "$(uname -n)")/$mac" "$(default_interface)"
 
 	if [ -f "$CONF" ] && ! ours; then
 		cp -p "$CONF" "$CONF.before-litemon"
@@ -163,7 +166,7 @@ pack() {
 		actual=$(shasum -a 256 "$work/pack/litemon-collector" | cut -d' ' -f1)
 	fi
 	[ -n "$expected" ] && [ "$expected" = "$actual" ] || die "采集器校验和不一致"
-	redeem "pack/$(plain "$(hostname)")/$(plain "$(pwd)")/$(plain "$packdir")" ""
+	redeem "pack/$(plain "$(uname -n)")/$(plain "$(pwd)")/$(plain "$packdir")" ""
 	cat >"$work/pack/litemon.conf" <<EOF
 device_id=$(field node_id)
 key=$(field key)
@@ -182,7 +185,7 @@ EOF
 }
 
 uninstall() {
-	[ "$(id -u)" = 0 ] || die "需要 root 权限"
+	[ "$(id -u)" = 0 ] || die "需要 root 权限。请先执行 sudo -i，再运行本命令"
 	ours || die "没有找到由本脚本写入的配置"
 	systemctl disable --now zabbix-agent >/dev/null 2>&1 || true
 	rm -f /etc/zabbix/zabbix_agentd.conf /etc/zabbix/litemon.psk
@@ -234,7 +237,7 @@ main() {
 		kind=collector
 		pack
 	else
-		name=${name:-$(hostname)} kind=agent
+		name=${name:-$(uname -n)} kind=agent
 		agent
 	fi
 }

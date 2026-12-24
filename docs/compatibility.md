@@ -10,9 +10,11 @@
 | 已有 SNMPv3 只读接口的旧固件 | SNMPv3 | net-snmp 容器 | **待实机验收** |
 | Ubuntu 24.04 x86_64 | 官方 Agent | 容器：手工配置与一键安装 | 待 VPS 实测 |
 | Ubuntu 22.04 x86_64 | 官方 Agent | 容器：手工配置 | 待 VPS 实测 |
-| Debian、RHEL 系 | 官方 Agent | 只确认软件包地址有效 | 未验证 |
+| Debian 12 x86_64 | 官方 Agent | 容器：一键安装 | 待 VPS 实测 |
+| Rocky Linux 9 x86_64（RHEL 系） | 官方 Agent | 容器：一键安装 | 待 VPS 实测 |
+| 其他 Debian、Ubuntu、RHEL 系版本 | 官方 Agent | 无 | 未验证 |
 
-仿真的五个场景为：完整流程、字段缺失、断网、只读分区、重启。
+仿真的五个场景为：满盘与时钟错误、数据分区缺失、断网与网卡更名、只读分区、断电重启。
 
 ## 登记样机
 

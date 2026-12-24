@@ -99,7 +99,7 @@ sudo scripts/restore.sh litemon-20260101T000000Z --identity /media/offline/backu
 - `.meta.age`：部署配置、镜像摘要、审计日志、AI 接入与一键安装的登记信息。
 - `.sha256`：校验和。
 
-备份不含 `secrets/`，请另行离线保存。26 小时内没有成功备份时，`backup` 服务显示为 `unhealthy`。
+备份不含 `.env`、`secrets/` 和 `certs/`，请另行离线保存一份。26 小时内没有成功备份时，`backup` 服务显示为 `unhealthy`。
 
 ### 恢复演练
 

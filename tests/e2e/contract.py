@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """用运行中服务的真实响应核对 docs/openapi.yaml。需要 pip install pyyaml jsonschema。"""
 import pathlib
+import time
 
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
-from stack import Client, Report, admin
+from stack import Client, Report, admin, approve, wait
 
 doc = yaml.safe_load((pathlib.Path(__file__).resolve().parents[2] / "docs/openapi.yaml").read_text())
 r = Report()
@@ -43,11 +44,14 @@ def check(name, path, actual, client=ad, want=200):
     r.check(name, code == want and documented and not errors, "; ".join(f"{'/'.join(map(str, e.path))}: {e.message[:120]}" for e in errors[:3]) or ("" if code == want else code))
 
 
-node = ad.get("/nodes")[1]["items"][0]["id"]
+node = time.strftime("contract-%H%M%S")
+approve(ad, [node], lambda i: i, next(g["id"] for g in ad.get("/session")[1]["groups"] if g["name"] == "VPS"), "")
+wait(lambda: ad.get(f"/nodes/{node}")[0] == 200, 30)
 for path in doc["paths"]:
     if "get" in doc["paths"][path]:
         check(path, path, path.replace("{id}", node) + ("?range=1h&metrics=cpuPct,memPct" if path.endswith("history") else ""))
 check("未登录", "/nodes", "/nodes", Client(), 401)
 check("设备不存在", "/nodes/{id}", "/nodes/none", ad, 404)
 check("参数无效", "/nodes", "/nodes?limit=x", ad, 400)
+ad.post(f"/admin/devices/{node}/revoke", {"reason": "测试结束"})
 r.finish()

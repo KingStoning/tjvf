@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""故障注入：断网、满盘、采集网关停止、上游超时、服务重启。约六分钟。
+"""故障注入：断网、满盘、采集网关停止、上游超时、服务重启。约七分钟。
 
-使用周期 T=20 秒的模拟设备缩短等待，判定规则与 60 秒设备相同。
+断网与满盘使用周期 20 秒的直连设备缩短等待，判定规则与 60 秒设备相同。
+网关停止使用经网关采集时允许的最短周期 40 秒，并在最不利的时刻停止。
 会短暂暂停 zabbix-web 并重启 zabbix-server，只能在预发布环境运行。
 """
 import json
@@ -10,28 +11,38 @@ import time
 
 from stack import Report, admin, compose, sample, trapper, wait
 
-T = 20
+T, G = 20, 40
 r = Report()
 run = time.strftime("%H%M%S")
-names = {k: f"flt-{run}-{k}" for k in ("steady", "cut", "disk")}
+names = {k: f"flt-{run}-{k}" for k in ("steady", "cut", "disk", "late")}
+behind = ("steady", "late")  # 经网关采集
+period = {k: G if k in behind else T for k in names}
+phase = {"steady": 0, "cut": 0, "disk": 0, "late": G // 2}
 ad = admin()
 
-for i in names.values():
+for k, i in names.items():
     made = compose("run", "--rm", "--no-deps", "-T", "provision", "device", "--id", i, "--name", i, "--group", "旧固件",
-                   "--gateway", "gw-01", "--interval", str(T), "--mount", "/data")
+                   "--gateway", "gw-01" if k in behind else "", "--interval", str(period[k]), "--mount", "/data")
     json.loads(made.stdout)
 
 live = dict.fromkeys(names, True)
 values = {k: {} for k in names}
+HEARTBEAT = {"host": "gw-01", "key": "lm.gw.heartbeat", "value": "1"}
 gateway_up, stop, sent = True, threading.Event(), {}
 
 
 def feed():
-    """每 T 秒上报一次，网关心跳独立发送。"""
-    while not stop.wait(max(0, T - time.time() % T)):
-        batch = [{"host": "gw-01", "key": "lm.gw.heartbeat", "value": "1"}] if gateway_up else []
+    """按各自周期上报。网关心跳每 15 秒一次，网关停止后它下面的设备也不再上报。"""
+    beat, due = 0, {}
+    while not stop.wait(0.5):
+        now, batch = time.time(), []
+        if gateway_up and now - beat >= 15:
+            beat = now
+            batch.append(HEARTBEAT)
         for key, i in names.items():
-            if live[key] and gateway_up:
+            slot = int((now - phase[key]) // period[key])
+            if due.get(key) != slot and live[key] and (gateway_up or key not in behind):
+                due[key] = slot
                 batch += sample(i, **values[key])
                 sent[key] = time.time()
         if batch:
@@ -46,8 +57,8 @@ node = lambda key: ad.get(f"/nodes/{names[key]}")[1]
 state = lambda key: node(key).get("state")
 alerts = lambda key, active=True: [a for a in ad.get(f"/alerts?node={names[key]}")[1]["items"] if (a["resolvedAt"] is None) == active]
 
-ok, took = wait(lambda: all(state(k) == "online" for k in names), 60)
-r.check("三台设备上线", ok, f"{took} 秒")
+ok, took = wait(lambda: all(state(k) == "online" for k in names), 90)
+r.check("四台设备上线", ok, f"{took} 秒")
 
 # 断网与满盘互不影响，同时进行。
 live["cut"] = False
@@ -62,7 +73,7 @@ r.check("失联后不更新上报时间", abs(cut_at - time.mktime(time.strptime
 ok, took = wait(lambda: len(alerts("cut")) == 1, 90)
 r.check("失联只产生一条告警", ok, f"{took} 秒")
 others = (state("steady"), len(alerts("steady")))
-r.check("同网关其他设备不受影响", others == ("online", 0), others)
+r.check("其他设备不受影响", others == ("online", 0), others)
 ok, _ = wait(lambda: alerts("disk"), 60)
 r.check("磁盘连续两次达到 95% 产生告警", ok)
 values["disk"] = {"disk_pct": 92}
@@ -81,19 +92,27 @@ points = ad.get(f"/nodes/{names['cut']}/history?range=1h&metrics=cpuPct")[1]["se
 r.check("断网期间曲线留空，不补造", any(p[1] is None for p in points), f"{len(points)} 个点")
 
 # 采集网关停止：显示采集异常，不逐台产生失联告警。
-gateway_up = False
 own_gateway = bool(compose("ps", "-q", "--status", "running", "gateway").stdout.strip())
 if own_gateway:
     compose("stop", "gateway")  # 部署栈自带的网关也会发送 gw-01 的心跳
-ok, took = wait(lambda: all(state(k) == "source_error" for k in names), 90)
-r.check("网关停止后全部显示采集异常", ok, f"{took} 秒")
-time.sleep(3 * T)  # 停止后共约 100 秒，已超过 3T
-r.check("网关停止不产生批量失联告警", not any(alerts(k) for k in names))
+# 最不利的时刻：设备即将上报，而网关刚发出最后一次心跳。
+wait(lambda: time.time() - sent["late"] >= G - 2, 2 * G, 0.2)
+gateway_up = False
+trapper([HEARTBEAT])
+halted = time.time()
+ok, took = wait(lambda: all(state(k) == "source_error" for k in behind), 90)
+r.check("网关停止后其设备显示采集异常", ok, f"{took} 秒")
+r.check("直连设备不受影响", state("cut") == "online")
 r.check("来源说明列出受影响网关", ad.get("/nodes")[1]["sourceHealth"]["affected"] != [])
+raised = []
+while time.time() - halted < 3 * G + 40:  # 覆盖全部设备的失联判定时刻
+    raised += [k for k in behind if alerts(k)]
+    time.sleep(3)
+r.check("网关停止不产生批量失联告警", not raised, raised[:1] or "")
 gateway_up = True
 if own_gateway:
     compose("start", "gateway")
-ok, took = wait(lambda: all(state(k) == "online" for k in names), 60)
+ok, took = wait(lambda: all(state(k) == "online" for k in names), 2 * G + 10)
 r.check("网关恢复后设备恢复正常", ok, f"{took} 秒")
 
 # 上游超时：保留旧值与时间戳。
@@ -108,13 +127,13 @@ try:
             f"{time.monotonic() - started:.1f} 秒，{body.get('sourceHealth', body)}")
 finally:
     compose("unpause", "zabbix-web")
-ok, took = wait(lambda: ad.get("/nodes")[1].get("sourceHealth", {}).get("status") == "ok" and node("steady").get("asOf", "") > before, 60)
+ok, took = wait(lambda: ad.get("/nodes")[1].get("sourceHealth", {}).get("status") == "ok" and node("steady").get("asOf", "") > before, 90)
 r.check("上游恢复后继续更新", ok, f"{took} 秒")
 
 # 重启后历史仍可读取。
 count = len(points)
 compose("restart", "-t", "20", "zabbix-server")
-ok, took = wait(lambda: state("steady") == "online" and node("steady")["asOf"] > time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 2 * T)), 120)
+ok, took = wait(lambda: state("steady") == "online" and node("steady")["asOf"] > time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - G - T)), 150)
 r.check("重启采集服务后继续更新", ok, f"{took} 秒")
 again = ad.get(f"/nodes/{names['cut']}/history?range=1h&metrics=cpuPct")[1]["series"][0]["points"]
 r.check("重启后历史仍可读取", len(again) >= count, f"{len(again)} 个点")

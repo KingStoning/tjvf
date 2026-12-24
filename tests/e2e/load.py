@@ -86,7 +86,7 @@ def view(c):
     time.sleep(rng.random() * REFRESH)
     turn = rng.randrange(8)
     while not stop.is_set():
-        paths = [("list", "/nodes"), ("alerts", "/alerts?limit=50")]
+        paths = [("list", "/nodes?limit=100"), ("alerts", "/alerts?limit=50")]
         turn += 1
         if turn % 8 == 0:
             one = rng.choice(ids)
@@ -125,7 +125,7 @@ peak = dict.fromkeys(boxes, 0)
 online_low = args.devices
 print(f"开始 {time.strftime('%F %T')}，{args.viewers} 个查看者，{args.minutes:g} 分钟", flush=True)
 begin = time.time()
-threads = [threading.Thread(target=view, args=(c,)) for c in viewers]
+threads = [threading.Thread(target=view, args=(c,), daemon=True) for c in viewers]
 for t in threads:
     t.start()
 end = begin + WARMUP + args.minutes * 60
@@ -134,7 +134,7 @@ while time.time() < end:
     for service, cid in boxes.items():
         peak[service] = max(peak[service], memory(cid))
     if time.time() > begin + WARMUP:
-        items = ad.get("/nodes")[1]["items"]
+        items = ad.get("/nodes?limit=100")[1]["items"]
         online_low = min(online_low, sum(n["state"] == "online" and n["id"].startswith(f"load-{run}") for n in items))
 stop.set()
 for t in threads:
