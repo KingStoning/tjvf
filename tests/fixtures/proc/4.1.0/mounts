@@ -1,0 +1,4 @@
+rootfs / rootfs rw,size=61172k,nr_inodes=15293 0 0
+proc /proc proc rw,relatime 0 0
+sysfs /sys sysfs rw,relatime 0 0
+devtmpfs /dev devtmpfs rw,relatime,size=61172k,nr_inodes=15293,mode=755 0 0

@@ -1,0 +1,24 @@
+# litemon-collector 配置样例。复制为 /etc/litemon.conf 后执行 chmod 600。
+# 每台设备的编号和密钥由 provision device 生成，不得在多台设备间复用。
+
+# 设备编号，与监控中心中的登记编号一致
+device_id=legacy-001
+
+# 64 位十六进制密钥
+key=请替换为本机密钥
+
+# 授权网关的内网地址，不支持域名，也不接受公网地址
+gateway=192.168.1.10:8460
+
+# 采样与上报间隔（秒）
+interval=60
+
+# 只检查这一个数据分区，不遍历其他挂载点。留空则不采集磁盘
+disk_mount=/data
+disk_interval=300
+
+# 网卡名称，留空时使用默认路由所在网卡
+interface=
+
+# 读取配置后切换到的低权限用户
+uid=65534

@@ -1,0 +1,35 @@
+#!/bin/busybox sh
+# 仿真机的 init：挂载文件系统、配置网络、准备独立数据分区，再执行场景脚本。
+/bin/busybox mkdir -p /proc /sys /dev /tmp /data /var/run
+/bin/busybox mount -t proc proc /proc
+/bin/busybox --install -s /bin
+export PATH=/bin
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+for m in mii smc91x loop mbcache crc16 jbd2 ext2 ext4; do
+    [ -f /lib/$m.ko ] && insmod /lib/$m.ko
+done
+ifconfig lo up
+ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up
+route add default gw 10.0.2.2
+dd if=/dev/zero of=/tmp/data.img bs=1024 count=8192 2>/dev/null
+mke2fs -F /tmp/data.img >/dev/null 2>&1
+mount -t ext2 -o loop /tmp/data.img /data
+
+launch() { litemon-collector -c /etc/litemon.conf 2>/tmp/log & PID=$!; }
+
+# 旧内核的 VmRSS 按批次同步，会偏低，改用 smaps 逐段求和。
+usage() {
+    set -- "$1" $(cat /proc/$PID/stat)
+    echo "@@ usage phase=$1 rss_kb=$(awk '/^Rss/{s+=$2} END{print s}' /proc/$PID/smaps)" \
+        "hwm_kb=$(awk '/VmHWM/{print $2}' /proc/$PID/status) ticks=$((${15} + ${16}))" \
+        "uptime=$(cut -d. -f1 /proc/uptime) uid=$(awk '/^Uid/{print $3}' /proc/$PID/status)" \
+        "written=$(awk '/^write_bytes/{print $2}' /proc/$PID/io)" \
+        "files=$(ls -l /proc/$PID/fd | awk '/->/{printf "%s,", $NF}')"
+}
+
+echo "@@ ready kernel=$(uname -r) busybox=$(busybox | head -1 | cut -d' ' -f2)"
+. /scenario.sh
+sed 's/^/@@ log /' /tmp/log
+echo "@@ end"
+sleep 60

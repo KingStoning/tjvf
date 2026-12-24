@@ -1,0 +1,30 @@
+#!/bin/sh
+# BusyBox 启停脚本样例。安装前先确认该机型有恢复手段，步骤见 docs/collector.md。
+#
+# 使用 BusyBox init 的固件也可以改为在 /etc/inittab 增加一行，由 init 负责拉起：
+#   ::respawn:/usr/sbin/litemon-collector -c /etc/litemon.conf
+# 两种方式只选一种。
+DAEMON=/usr/sbin/litemon-collector
+CONF=/etc/litemon.conf
+# 必须位于内存文件系统，避免写入闪存
+PIDFILE=/var/run/litemon-collector.pid
+
+case "$1" in
+start)
+    # -t 只采样 5 秒并打印，不连接网关。配置无效时不启动。
+    "$DAEMON" -t -c "$CONF" > /dev/null || exit 1
+    start-stop-daemon -S -b -m -p "$PIDFILE" -x "$DAEMON" -- -c "$CONF"
+    ;;
+stop)
+    start-stop-daemon -K -p "$PIDFILE" -x "$DAEMON"
+    rm -f "$PIDFILE"
+    ;;
+restart)
+    "$0" stop
+    "$0" start
+    ;;
+*)
+    echo "用法: $0 {start|stop|restart}"
+    exit 2
+    ;;
+esac

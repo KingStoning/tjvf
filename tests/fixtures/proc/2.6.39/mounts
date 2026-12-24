@@ -1,0 +1,5 @@
+rootfs / rootfs rw 0 0
+proc /proc proc rw,relatime 0 0
+sysfs /sys sysfs rw,relatime 0 0
+devtmpfs /dev devtmpfs rw,relatime,size=62496k,nr_inodes=15624,mode=755 0 0
+/dev/loop0 /data ext2 rw,relatime,errors=continue 0 0
