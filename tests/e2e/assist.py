@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import http.client
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -27,7 +28,7 @@ p.add_argument("--docker-arg", action="append", default=[], help="传给 docker 
 p.add_argument("--report", type=pathlib.Path, help="系统信息与结果写入这个 JSON 文件")
 args = p.parse_args()
 r = Report()
-run = time.strftime("ai%H%M%S")
+run = time.strftime("ai%H%M%S") + f"{os.getpid() % 100:02d}"  # 可以同时测试多个系统
 box = f"litemon-e2e-{run}"
 ad = admin()
 groups = {g["name"]: g["id"] for g in ad.get("/session")[1]["groups"]}
