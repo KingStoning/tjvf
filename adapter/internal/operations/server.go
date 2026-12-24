@@ -5,9 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"slices"
 	"time"
 
+	"github.com/KingStoning/tjvf/adapter/internal/assist"
 	"github.com/KingStoning/tjvf/adapter/internal/audit"
 	"github.com/KingStoning/tjvf/adapter/internal/authz"
 	"github.com/KingStoning/tjvf/adapter/internal/httpx"
@@ -57,13 +57,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/operations/devices/{id}/terminal/verify", s.write(humanOnly, s.verifyTerminal))
 	mux.HandleFunc("POST /api/v1/operations/devices/{id}/sessions", s.write(humanOnly, s.openTerminal))
 	mux.HandleFunc("POST /api/v1/operations/sessions/{id}/end", s.write(humanOnly, s.endTerminal))
-	mux.HandleFunc("GET /api/v1/operations/releases", s.read(scopeRead, s.listReleases))
+	mux.HandleFunc("GET /api/v1/operations/releases", s.read(scopeCheck, s.listReleases))
 	mux.HandleFunc("GET /api/v1/operations/readiness/report", s.read(humanOnly, s.exportReadiness))
-	mux.HandleFunc("GET /api/v1/operations/diagnostics", s.read(scopeRead, s.listOperations))
-	mux.HandleFunc("GET /api/v1/operations/tasks", s.read(scopeRead, s.listTasks))
-	mux.HandleFunc("GET /api/v1/operations/tasks/{id}", s.read(scopeRead, s.getTask))
+	mux.HandleFunc("GET /api/v1/operations/diagnostics", s.read(scopeDiagnose, s.listOperations))
+	mux.HandleFunc("GET /api/v1/operations/tasks", s.read(scopeTasks, s.listTasks))
+	mux.HandleFunc("GET /api/v1/operations/tasks/{id}", s.read(scopeTasks, s.getTask))
 	mux.HandleFunc("GET /api/v1/operations/tasks/{id}/report", s.read(humanOnly, s.exportTask))
-	mux.HandleFunc("POST /api/v1/operations/preflight", s.write(scopeRead, s.previewUpgrade))
+	mux.HandleFunc("POST /api/v1/operations/preflight", s.write(scopeCheck, s.previewUpgrade))
 	mux.HandleFunc("POST /api/v1/operations/upgrades", s.write(scopeUpgrade, s.requestUpgrade))
 	mux.HandleFunc("POST /api/v1/operations/diagnostics", s.write(scopeDiagnose, s.runDiagnostic))
 	// 审批、暂停与恢复只接受人员账号，AI 密钥无论有什么权限都不能使用。
@@ -71,7 +71,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/operations/tasks/{id}/reject", s.write(humanOnly, s.rejectTask))
 	mux.HandleFunc("POST /api/v1/operations/tasks/{id}/pause", s.write(humanOnly, s.pauseTask))
 	mux.HandleFunc("POST /api/v1/operations/tasks/{id}/resume", s.write(humanOnly, s.resumeTask))
-	mux.HandleFunc("POST /api/v1/operations/tasks/{id}/cancel", s.write(scopeRead, s.cancelTask))
+	mux.HandleFunc("POST /api/v1/operations/tasks/{id}/cancel", s.write(scopeTasks, s.cancelTask))
 	mux.HandleFunc("GET /api/v1/operations/audit", s.read(scopeAudit, s.listAudit))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { notFound(w) })
 	return mux
@@ -109,11 +109,13 @@ func (s *Server) Run(ctx context.Context) {
 
 // AI 接入密钥的权限名称，与 assist 包一致。
 const (
-	scopeRead     = "read"
-	scopeDiagnose = "diagnose"
-	scopeUpgrade  = "upgrade" // 只能申请，不能审批
-	scopeAudit    = "audit"
-	humanOnly     = "" // 只接受人员账号
+	scopeRead     = assist.ScopeRead
+	scopeDiagnose = assist.ScopeDiagnose
+	scopeUpgrade  = assist.ScopeUpgrade // 只能申请，不能审批
+	scopeAudit    = assist.ScopeAudit
+	scopeCheck    = scopeRead + "|" + scopeUpgrade     // 具备其一即可
+	scopeTasks    = scopeDiagnose + "|" + scopeUpgrade // 只有查看权限的密钥看不到任务
+	humanOnly     = ""                                 // 只接受人员账号
 )
 
 // view 是一次请求看到的内容：调用者、配置与监控快照。
@@ -152,7 +154,7 @@ func (s *Server) guard(scope string, verify func(context.Context, http.Header) (
 			httpx.Error(w, http.StatusServiceUnavailable, "identity_unavailable", "暂时无法核验登录状态")
 			return
 		}
-		if p.KeyID == "" && p.Role != authz.Admin || p.KeyID != "" && (scope == humanOnly || !slices.Contains(p.Scopes, scope)) {
+		if p.KeyID == "" && p.Role != authz.Admin || p.KeyID != "" && !assist.Allows(p.Scopes, scope) {
 			notFound(w)
 			return
 		}

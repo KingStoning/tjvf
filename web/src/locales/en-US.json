@@ -379,12 +379,18 @@
 			"scope": {
 				"read": "View",
 				"install": "Install",
-				"organize": "Organize"
+				"organize": "Organize",
+				"diagnose": "Diagnose",
+				"upgrade": "Request upgrades",
+				"audit": "Audit"
 			},
 			"scopeHint": {
-				"read": "Device status, history and alerts.",
+				"read": "Device state, versions, terminal and upgrade conditions, history and alerts.",
 				"install": "Create and cancel install commands, approve pending devices.",
-				"organize": "Change device names and groups."
+				"organize": "Change device names and groups.",
+				"diagnose": "Run approved read-only diagnostics, never commands.",
+				"upgrade": "Create upgrade requests for approval and follow them, never approve.",
+				"audit": "Diagnostic and upgrade records of the chosen groups, without terminal sessions."
 			},
 			"validity": "Valid for",
 			"days_one": "{{count}} day",

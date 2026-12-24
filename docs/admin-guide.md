@@ -41,6 +41,14 @@ sudo docker compose run --rm --no-deps -T identity audit-verify
 printf '%s' '初始密码' | sudo docker compose run --rm -T provision viewer --name zhangsan --groups 旧固件,VPS
 ```
 
+新建另一个管理员，例如升级审批人：
+
+```bash
+printf '%s' '初始密码' | sudo docker compose run --rm -T provision admin --name approver
+```
+
+管理员默认不能使用终端，也不能申请或审批升级，须在 `config/operations.json` 中逐项授权，见[终端](terminal.md#2-写入配置)。
+
 停用用户、改密码在 Zabbix 管理页操作，下一次请求即生效。普通用户不需要也不应访问 Zabbix 管理页。
 
 ## 告警
@@ -53,9 +61,20 @@ printf '%s' '初始密码' | sudo docker compose run --rm -T provision viewer --
 
 网关失联时，它下面的设备显示“采集异常”，不逐台告警。通知渠道（邮件、企业微信等）在 Zabbix 管理页的“告警 › 媒介”中配置，默认没有启用任何渠道。
 
-## 运维入口
+## 终端与版本
 
-交互式 Shell 由独立的堡垒机提供。面板只在检查授权后给出跳转地址，不保存 SSH 密钥，也不转发终端内容。
+- “管理 › 终端”：登记设备的 SSH 服务，绑定堡垒机资产并核验，打开和结束终端。启用方法见[终端](terminal.md)。
+- “管理 › 版本”：采集程序版本、升级条件、申请、审批与逐台结果。启用方法见[版本与升级](updates.md)。
+
+两项功能各有开关，互不影响。它们由单独的 `operations` 服务提供，停用不影响监控：
+
+```bash
+sudo docker compose stop operations
+```
+
+## 通用堡垒机入口
+
+不使用 JumpServer 时，可以沿用 1.1.0 的运维入口：面板检查授权后给出任意堡垒机的地址，不核对资产身份，也不显示会话状态。
 
 1. 复制 `deploy/config/ops-policy.sample.json` 为同目录的 `ops-policy.json`，填写堡垒机地址，以及按用户、设备或分组、到期时间划分的授权，保存后即生效。
 2. 在“管理 › 设备”中为设备勾选“已完成运维核验”。

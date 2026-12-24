@@ -102,6 +102,32 @@ class Client:
         return code, body
 
 
+class Assistant:
+    """最小的 MCP 客户端。"""
+
+    def __init__(self, key):
+        self.key = key
+
+    def rpc(self, method, params=None, note=False):
+        conn = http.client.HTTPSConnection(PANEL.hostname, PANEL.port or 443, timeout=45, context=TLS)
+        body = {"jsonrpc": "2.0", "method": method, "params": params or {}} | ({} if note else {"id": 1})
+        conn.request("POST", "/mcp", json.dumps(body), {"Authorization": f"Bearer {self.key}", "Content-Type": "application/json",
+                                                       "Accept": "application/json, text/event-stream"})
+        resp = conn.getresponse()
+        raw = resp.read()
+        return resp.status, json.loads(raw) if raw else None
+
+    def tool(self, name, /, **arguments):
+        code, body = self.rpc("tools/call", {"name": name, "arguments": arguments})
+        if code != 200 or "error" in body:
+            return {"error": body}
+        result = body["result"]
+        return {"error": result["content"][0]["text"]} if result.get("isError") else result["structuredContent"]
+
+    def tools(self):
+        return [t["name"] for t in self.rpc("tools/list")[1]["result"]["tools"]]
+
+
 def admin():
     client = Client()
     code, body = client.login(ENV.get("PANEL_ADMIN_USER", "panel-admin"), secret("panel_admin_password"))

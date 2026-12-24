@@ -186,7 +186,7 @@ func (v *view) device(h *node.Host, c *catalog) deviceView {
 	}
 	if t := rec.Terminal; t != nil {
 		d.Terminal.Service = t.Service
-		if a := t.Asset; a != nil {
+		if a := t.Asset; a != nil && v.KeyID == "" {
 			d.Terminal.Asset = &assetView{ID: a.ID, Name: a.Name, VerifiedBy: a.VerifiedBy, VerifiedAt: a.VerifiedAt, Method: a.Method, Issue: a.Issue}
 		}
 	}

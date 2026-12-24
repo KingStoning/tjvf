@@ -16,6 +16,8 @@
 - 失败时逐步退避到 5 分钟，并加入随机延迟。网络恢复后立即重试。
 - 读取配置后切换为低权限用户运行。
 - 设备以编号和独立密钥识别，IP 变化不影响身份。
+- 1.2.0 起在单独签名的请求头中报告自身版本与平台，报文内容不变。新旧采集器与新旧网关可以任意搭配，旧采集器在面板上显示“版本未知”。
+- 上报是单向的。网关的应答只含状态码与时间，采集器不能接收指令、程序或下载地址。
 
 ## 网关
 
@@ -130,6 +132,30 @@ uname -m; cat /proc/cpuinfo
 | 只有 `rcS` | 加入一行 |
 
 优先新增文件，不改动已有内容。必须修改已有脚本时，先检查语法再整体替换，原文件保留为“文件名.before-litemon”。启动过程立即返回，不拖慢开机。
+
+### 更新
+
+旧版本采集器可以一直使用，升级面板后不需要更新。需要在面板上看到版本号时，可以在维护时间手工更换，编号、密钥与历史都不变：
+
+1. 在电脑上下载新版本的三个文件，架构与原来相同，然后把 `litemon-new` 目录复制到设备的 `/tmp`：
+
+   ```bash
+   mkdir litemon-new && cd litemon-new && for f in collector/armv5te-soft/litemon-collector install-on-device.sh litemon-collector.init; do curl -fsSO "https://monitor.example.com/$f"; done
+   ```
+
+2. 在设备上沿用现有配置，并先自检：
+
+   ```bash
+   cd /tmp/litemon-new && cp /etc/litemon.conf . && chmod 755 litemon-collector && ./litemon-collector -t -c litemon.conf
+   ```
+
+3. 自检正常后卸载旧程序并安装新程序，期间中断一两个采样周期。卸载时提示的“在面板撤销”不要做：
+
+   ```bash
+   sh install-on-device.sh --uninstall && sh install-on-device.sh --i-can-recover
+   ```
+
+原来用过 `--dir`、`--remount` 或 `--hook` 的，两条命令都要加上相同的选项，配置文件也在 `--dir` 指定的目录中。没有恢复手段时不要更换。通过更新服务批量升级见[版本与升级](updates.md)。
 
 ### 卸载
 

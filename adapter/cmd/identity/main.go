@@ -111,6 +111,7 @@ func openAssist(timeout time.Duration) (*identity.Assist, error) {
 		return nil, nil
 	}
 	dir, adapterURL := c.String("ASSIST_DIR", ""), c.String("ADAPTER_URL", "")
+	operationsURL := c.Optional("OPERATIONS_URL")
 	if err := c.Err(); err != nil {
 		return nil, err
 	}
@@ -123,6 +124,7 @@ func openAssist(timeout time.Duration) (*identity.Assist, error) {
 		PublicURL: strings.TrimRight(c.Optional("PUBLIC_URL"), "/"), AgentServer: c.Optional("AGENT_SERVER"),
 		GatewayID: c.Optional("LOCAL_GATEWAY_ID"), GatewayAddr: c.Optional("LOCAL_GATEWAY_ADDR"),
 		GatewayPublic: strings.EqualFold(c.Optional("LOCAL_GATEWAY_PUBLIC"), "yes"),
+		OperationsURL: operationsURL,
 		AdapterURL:    adapterURL, HTTP: &http.Client{Timeout: 3 * timeout},
 		KeyLimit: ratelimit.New(240, 60), EnrollLimit: ratelimit.New(30, 100),
 	}

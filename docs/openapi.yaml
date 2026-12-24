@@ -662,6 +662,9 @@ paths:
                     - read
                     - install
                     - organize
+                    - diagnose
+                    - upgrade
+                    - audit
                 groupIds:
                   type: array
                   items:
@@ -2661,6 +2664,9 @@ components:
                     - read
                     - install
                     - organize
+                    - diagnose
+                    - upgrade
+                    - audit
                 groups:
                   type: array
                   items:

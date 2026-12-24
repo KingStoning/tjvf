@@ -43,6 +43,7 @@ type Assist struct {
 	// GatewayPublic 表示管理员确认旧设备可以经公网上报。内容有签名，但不加密。
 	GatewayPublic bool
 	AdapterURL    string
+	OperationsURL string // 运维服务，留空时诊断与升级工具不可用
 	HTTP          *http.Client
 	KeyLimit      *ratelimit.Limiter
 	EnrollLimit   *ratelimit.Limiter

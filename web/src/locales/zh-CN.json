@@ -372,12 +372,18 @@
 			"scope": {
 				"read": "查看",
 				"install": "安装",
-				"organize": "整理"
+				"organize": "整理",
+				"diagnose": "诊断",
+				"upgrade": "申请升级",
+				"audit": "审计"
 			},
 			"scopeHint": {
-				"read": "设备状态、历史与告警。",
+				"read": "设备状态、版本、终端与升级条件、历史曲线、告警。",
 				"install": "生成和取消安装命令，审核待接入设备。",
-				"organize": "修改设备名称与分组。"
+				"organize": "修改设备名称与分组。",
+				"diagnose": "提交已批准的只读诊断并查看结果，不能执行命令。",
+				"upgrade": "生成待审批的升级申请并查看进度，不能审批。",
+				"audit": "所选分组的诊断与升级记录，不含终端会话。"
 			},
 			"validity": "有效期",
 			"days_one": "{{count}} 天",

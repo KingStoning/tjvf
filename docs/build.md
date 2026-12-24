@@ -32,6 +32,8 @@ cd web && pnpm install --frozen-lockfile && pnpm verify
 (cd collector/gateway && go vet ./... && go test -race ./...)
 ```
 
+对接真实 JumpServer 的客户端测试默认跳过，需要环境变量，见 `adapter/internal/jumpserver/live_test.go`。
+
 ## 旧机采集器
 
 ```bash
@@ -63,5 +65,9 @@ collector/tests/qemu/build-busybox.sh && python3 collector/tests/qemu/run.py
 | `python3 tests/e2e/assist.py --image <镜像>` | AI 接入与一键安装 |
 | `python3 tests/e2e/faults.py` | 故障注入，约 6 分钟 |
 | `python3 tests/e2e/load.py` | 压力，30 分钟 |
+| `python3 tests/e2e/contract.py` | 真实响应与接口定义一致 |
+| `python3 tests/e2e/updates.py` | 版本中心与 AI 升级工具，使用模拟更新平台，约 4 分钟 |
+| `python3 tests/e2e/terminal.py …` | 终端验收，需要运行中的 JumpServer，约 5 分钟 |
+| `python3 tests/e2e/upgrade.py --old <提交号> --old-version 1.1.0` | 升级、重复升级、备份恢复与退回，约 14 分钟 |
 
 `tests/e2e/` 会登记测试设备、短暂停止服务，只能在预发布环境运行。

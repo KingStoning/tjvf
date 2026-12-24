@@ -2,6 +2,9 @@ package operations
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -56,12 +59,46 @@ func (s *Server) listOperations(w http.ResponseWriter, r *http.Request, v *view)
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": s.operations(r.Context(), v)})
 }
 
-// runDiagnostic 提交一台或多台设备的诊断。confirm 之外的内容只返回预览。
+// target 是批量提交前展示的一台设备。
+type target struct {
+	DeviceID   string     `json:"device_id"`
+	DeviceName string     `json:"device_name"`
+	State      node.State `json:"state"`
+	Version    *string    `json:"version"`
+}
+
+// batchDigest 概括诊断项目与设备集合。
+func batchDigest(op string, hosts []*node.Host) string {
+	ids := []string{op}
+	for _, h := range hosts {
+		ids = append(ids, h.ID)
+	}
+	raw, _ := json.Marshal(ids)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// previewDiagnostic 列出目标清单、数量、版本与影响，不产生任务。
+func (v *view) previewDiagnostic(op operation, hosts []*node.Host) map[string]any {
+	items := []target{}
+	for _, h := range hosts {
+		items = append(items, target{h.ID, h.Name, v.monitored(h).State, filled(h.Probe().Version)})
+	}
+	effect := "只读取最近一次采样，不在设备上执行任何内容"
+	if op.read == nil {
+		effect = "由更新服务在设备上执行一次只读诊断，不改动设备"
+	}
+	return map[string]any{"operation": op.ID, "title": op.Title, "source": op.Source, "effect": effect, "count": len(items), "items": items, "digest": batchDigest(op.ID, hosts)}
+}
+
+// runDiagnostic 提交诊断。多台设备须先预览，并带回预览返回的摘要。
 func (s *Server) runDiagnostic(w http.ResponseWriter, r *http.Request, v *view) {
 	var in struct {
 		Operation string   `json:"operation"`
 		DeviceIDs []string `json:"deviceIds"`
 		RequestID string   `json:"requestId"`
+		Preview   bool     `json:"preview"`
+		Digest    string   `json:"digest"`
 	}
 	if err := httpx.Decode(w, r, &in); err != nil {
 		fail(w, badRequest("请求格式错误"))
@@ -83,6 +120,14 @@ func (s *Server) runDiagnostic(w http.ResponseWriter, r *http.Request, v *view) 
 		return
 	}
 	op, now := list[i], v.now.UTC()
+	if in.Preview {
+		httpx.JSON(w, http.StatusOK, v.previewDiagnostic(op, hosts))
+		return
+	}
+	if len(hosts) > 1 && in.Digest != batchDigest(op.ID, hosts) {
+		fail(w, refuse("多台设备须先预览，并原样带回预览返回的摘要"))
+		return
+	}
 	t := &Task{ID: newTaskID(v.now), Kind: KindDiagnostic, Operation: op.ID, Title: op.Title, CreatedBy: v.Username, KeyID: v.KeyID, CreatedAt: now,
 		StartsAt: now, EndsAt: now.Add(diagnosticWindow), RequestID: in.RequestID, Approvals: []Approval{}}
 	rec := audit.Record{AuditID: audit.NewID(), Event: "diagnostic.run", Actor: v.Username, Target: t.ID, Detail: fmt.Sprintf("%s，%d 台", op.Title, len(hosts))}

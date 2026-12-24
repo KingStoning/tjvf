@@ -135,6 +135,7 @@ services:
       ZABBIX_ASSIST_TOKEN_FILE: /run/assist-token/assist
       ASSIST_DIR: /var/lib/assist
       ADAPTER_URL: http://adapter:8080
+      OPERATIONS_URL: http://operations:8082
       PUBLIC_URL: ${PUBLIC_URL:-}
       AGENT_SERVER: ${AGENT_SERVER:-}
       LOCAL_GATEWAY_ID: ${GATEWAY_ID:-gw-01}

@@ -12,7 +12,11 @@ T 为采样周期，默认 60 秒。没有数据时为空，界面显示 `—`�
 | `diskMount` | | 挂载点 | `lm.disk.mount` | `lm.disk.mount` | `lm.disk.mount` | — |
 | `rxBps` `txBps` | bit/s | 指定网卡的字节差 × 8 ÷ 实际秒数，优先 64 位计数器，回绕或重启时丢弃该区间 | `lm.net.rx` `lm.net.tx` | `net.if.in` `net.if.out` | `lm.net.rx` `lm.net.tx` | — |
 | `uptimeSec` | 秒 | `/proc/uptime` | `lm.uptime` | `system.uptime` | `lm.uptime` | — |
+| `probe` | | 采集方式：`collector`、`agent`、`agent2`、`snmpv3`、`reachability` | 接入时确定 | `agent.variant` 区分两种 Agent | 接入时确定 | 接入时确定 |
+| `probeVersion` | | 采集程序报告的版本。没有报告，或超过 2 小时没有更新时为空 | `lm.probe`，1.2.0 起 | `agent.version` | — | — |
 | `asOf` | UTC | 中心接收到心跳的时间，浏览器按本地时区显示 | `lm.heartbeat` | `agent.ping` | `lm.snmp.uptime` | `icmpping` |
+
+`lm.boot`（Agent 为 `/proc/sys/kernel/random/boot_id`）是设备的开机标识，只用于[核验终端资产](terminal.md#3-绑定并核验设备)，不在界面显示，重启后改变。
 
 ## 状态
 

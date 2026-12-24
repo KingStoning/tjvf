@@ -19,15 +19,23 @@ import (
 	"github.com/KingStoning/tjvf/adapter/internal/atomicfile"
 )
 
-// 接入密钥的权限。都不包含撤销设备、维护期、审计、运维入口和密钥管理。
+// 接入密钥的权限。都不包含撤销设备、维护期、终端、审批升级和密钥管理。
 const (
 	ScopeRead     = "read"     // 查看设备、告警与历史
 	ScopeInstall  = "install"  // 生成安装命令，审核待接入设备
 	ScopeOrganize = "organize" // 改名与调整分组
+	ScopeDiagnose = "diagnose" // 提交只读诊断
+	ScopeUpgrade  = "upgrade"  // 生成待审批的升级申请，不能审批
+	ScopeAudit    = "audit"    // 查看审计摘要
 )
 
-// Scopes 是全部可选权限。
-var Scopes = []string{ScopeRead, ScopeInstall, ScopeOrganize}
+// Scopes 是全部可选权限。已有密钥只保留创建时选择的权限，不会随升级增加。
+var Scopes = []string{ScopeRead, ScopeInstall, ScopeOrganize, ScopeDiagnose, ScopeUpgrade, ScopeAudit}
+
+// Allows 判断权限列表是否满足要求。want 中用竖线分隔的几项具备其一即可，空值不能由任何密钥满足。
+func Allows(scopes []string, want string) bool {
+	return want != "" && slices.ContainsFunc(strings.Split(want, "|"), func(x string) bool { return slices.Contains(scopes, x) })
+}
 
 const (
 	keyPrefix     = "lmk_"
@@ -61,7 +69,7 @@ type Key struct {
 }
 
 // Can 判断密钥是否有某项权限。
-func (k *Key) Can(scope string) bool { return slices.Contains(k.Scopes, scope) }
+func (k *Key) Can(scope string) bool { return Allows(k.Scopes, scope) }
 
 func (k *Key) active(now time.Time) bool { return k.RevokedAt == nil && now.Before(k.ExpiresAt) }
 

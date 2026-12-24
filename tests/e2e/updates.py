@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""更新中心验收：面板 → 模拟更新平台 → 设备。需要 root、Docker 与 Go，约 4 分钟。
+"""更新中心与 AI 升级工具的验收：面板或 AI → 模拟更新平台 → 设备。需要 root、Docker 与 Go，约 4 分钟。
 
 更新平台是模拟的，只能证明面板的流程正确，不能推断真实平台。大部分设备由脚本代为上报；
 其中一台是容器中真实运行的旧版采集器，脚本扮演设备侧的更新组件，把程序换成新版本，用来核对设备编号与数据是否连续。
@@ -17,7 +17,7 @@ import tempfile
 import threading
 import time
 
-from stack import DEPLOY, PANEL, ROOT, TLS, Client, Report, admin, approve, compose, sample, secret, super_token, trapper, wait, zabbix
+from stack import DEPLOY, PANEL, ROOT, TLS, Assistant, Client, Report, admin, approve, compose, sample, secret, super_token, trapper, wait, zabbix
 
 p = argparse.ArgumentParser()
 p.add_argument("--old-version", default="1.1.0", help="旧设备上采集器的版本")
@@ -78,7 +78,7 @@ def start_platform():
 def configure(enabled=True):
     now = json.loads((config / "operations.json").read_text()) if (config / "operations.json").exists() else {}
     grant = lambda i, user, action: {"id": f"{i}-{RUN}", "user": user, "actions": [action], "groups": ["旧固件"], "expiresAt": "2099-01-01T00:00:00Z"}
-    write(config / "operations.json", json.dumps({**now, "updates": {"enabled": enabled, "api": "https://updates.test:8443", "ca": "updater-ca.pem"},
+    write(config / "operations.json", json.dumps({**now, "updates": {"enabled": enabled, "api": "https://updates.test:8443", "ca": "updater-ca.pem"}, "diagnostics": ["disk-detail"],
                                                   "grants": [grant("CHG", "panel-admin", "request"), grant("APR", APPROVER, "approve")]}))
 
 
@@ -115,9 +115,10 @@ def replace_real():
     key = lambda: next((k for k, j in control()["jobs"].items() if j["Request"]["nodeId"] == REAL and j["state"] == "running"), None)
     found, _ = wait(key, 90, 1)
     sh("docker", "exec", REAL, "sh", "-c", f"cp /w/collector-{args.new_version} /c.new && chmod 755 /c.new && mv /c.new /c && pkill -x c")
+    at = int(time.time())
     actual = sh("docker", "exec", REAL, "/c", "-V", check=False).split()
     control(finish=[{"key": found, "version": args.new_version}])
-    return actual
+    return actual, at
 
 
 # ---- 代为上报 ----
@@ -148,10 +149,21 @@ def main():
     compose("run", "--rm", "--no-deps", "-T", "provision", "admin", "--name", APPROVER, input=PASSWORD.encode())
     ap = Client()
     r.check("审批人使用独立的管理员账号", ap.login(APPROVER, PASSWORD)[0] == 200)
+    vps = next(g["id"] for g in ad.get("/session")[1]["groups"] if g["name"] == "VPS")
+
+    def key(name, only, *scopes):
+        code, body = ad.post("/admin/assist/keys", {"name": f"{name} {RUN}", "scopes": scopes, "groupIds": [only], "days": 1})
+        assert code == 201, body
+        return Assistant(body["key"])
+    before_upgrade, ai = key("旧密钥", group, "read", "install", "organize"), key("升级助手", group, "read", "diagnose", "upgrade")
+    outsider, auditor = key("其他分组", vps, "read", "diagnose", "upgrade"), key("审计", group, "audit")
     trapper([v for i in ten[6:8] for v in sample(i, clock=int(time.time()) - 3600)])
     threading.Thread(target=feed, daemon=True).start()
     table = lambda c=ad: {d["id"]: d for d in c.get("/operations/devices")[1]["items"]}
-    ready = lambda: all(table()[i]["update"]["state"] == "ready" for i in [*ten[:6], late, gone, lost, back, behind, idle, REAL])
+
+    def ready():
+        seen = table()  # 刚审核的设备要等下一次刷新才出现在列表中
+        return all(i in seen and seen[i]["update"]["state"] == "ready" for i in [*ten[:6], late, gone, lost, back, behind, idle, REAL])
     ok, took = wait(ready, 150, 3)
     r.check("受管且条件齐全的设备显示可以升级", ok, f"{took} 秒" if ok else {i: d["update"] for i, d in table().items() if i in simulated})
     state = lambda i: (table()[i]["update"]["state"], [x["code"] for x in table()[i]["update"]["reasons"]])
@@ -184,22 +196,33 @@ def main():
     unknown, _ = wait(lambda: status(lost_task, lost) == "verifying/submit_unknown", 15, 0.3)
     r.check("提交时应答丢失，先标为待核验", unknown)
 
-    # 同时进行的各项任务。
-    big = request(ten)
+    # AI 经 MCP 申请：先看预检，确认后提交，由另一名管理员审批。
+    r.check("原有权限的密钥没有诊断、升级与审计工具", len(before_upgrade.tools()) == 13 and "没有相应权限" in str(before_upgrade.tool("request_upgrade", releaseId=RELEASE, deviceIds=ten)))
+    seen = ai.tool("request_upgrade", releaseId=RELEASE, deviceIds=ten, batchSize=10)
+    r.check("AI 先得到清单、数量、版本与影响，没有产生任务", seen["submitted"] is False and seen["count"] == 10 and len(seen["devices"]) == 10 and seen["impact"] and ai.tool("get_task_status")["matched"] == 1, seen["summary"])
+    r.check("预检后换了设备即拒绝", "预检时不同" in ai.tool("request_upgrade", releaseId=RELEASE, deviceIds=ten[:9], reason="x", confirm=seen["confirm"])["error"])
+    r.check("其他分组的密钥不能申请", "无权访问" in outsider.tool("request_upgrade", releaseId=RELEASE, deviceIds=ten)["error"])
+    submit = lambda: ai.tool("request_upgrade", releaseId=RELEASE, deviceIds=ten, reason="修复上报问题", confirm=seen["confirm"])
+    made = submit()
+    big = ad.get(f"/operations/tasks/{made['task_id']}")[1]
     r.check("申请覆盖全部 10 台，逐台说明不能升级的原因", big["total"] == 10 and big["summary"] == {"awaiting_approval": 6, "blocked": 2, "needs_migration": 2}, big["summary"])
-    r.check("申请人不能审批自己的申请", allow(big, 1, ad)[0] == 403)
+    approve_path = f"/api/v1/operations/tasks/{big['id']}/approve"
+    conn = http.client.HTTPSConnection(PANEL.hostname, PANEL.port, context=TLS, timeout=20)
+    conn.request("POST", approve_path, json.dumps({"digest": big["digest"], "wave": 1}), {"Authorization": f"Bearer {ai.key}", "Content-Type": "application/json"})
+    r.check("AI 不能审批，直接调用接口也不行", conn.getresponse().status == 404 and not any("approve" in t for t in ai.tools()))
     r.check("没有审批时平台收不到任务", not any(j["Request"]["nodeId"] in ten for j in control()["jobs"].values()))
     r.check("摘要不符时拒绝审批", ap.post(f"/operations/tasks/{big['id']}/approve", {"digest": "0" * 64, "wave": 1})[0] == 409)
-    again = request(ten)
-    r.check("重复提交返回同一个任务", again["id"] == big["id"] and again["repeated"])
+    again = submit()
+    r.check("重复提交返回同一个任务", again["task_id"] == big["id"] and again["repeated"])
     real, late_task, gone_task, roll = request([REAL]), request([late], **soon(25)), request([gone], **soon(60)), request([back, behind])
+    r.check("申请人不能审批自己的申请", allow(real, 1, ad)[0] == 403)
     for t, wave in ((big, 1), (big, 2), (real, 1), (gone_task, 1), (roll, 1), (roll, 2)):
         code, body = allow(t, wave)
         assert code == 200, body
     r.check("分批审批后开始执行", wait(lambda: status(real, REAL).startswith("running"), 40, 1)[0])
     compose("restart", "-t", "5", "operations")  # 执行途中重启，任务应继续且不重复执行
     before = ad.get(f"/nodes/{REAL}")[1]
-    version = replace_real()
+    version, replaced = replace_real()
     r.check("执行途中重启运维服务，监控不中断", ad.get("/nodes")[0] == 200)
 
     done, took = wait(lambda: ad.get(f"/operations/tasks/{big['id']}")[1]["summary"] == {"succeeded": 4, "needs_migration": 2, "blocked": 2, "failed": 1, "verifying": 1}, 150, 2)
@@ -209,6 +232,16 @@ def main():
     r.check("逐台结果带有版本、时间、用时与审计编号", (one["previous_version"], one["target_version"], one["observed_version"]) == (args.old_version, args.new_version, args.new_version) and one["duration_ms"] and one["audit_id"] and one["stdout"] is None)
     r.check("报告完成但版本不明的，标为待核验", status(big, ten[5]) == "verifying/version_unknown")
     r.check("离线与没有受管的设备没有执行", not any(executed(i) for i in ten[6:]))
+
+    told = ai.tool("get_task_result", taskId=big["id"], limit=100)
+    r.check("AI 看到的逐台结果与面板一致，覆盖全部 10 台", told["total"] == 10 and told["summary"] == result["summary"] and [(x["device_id"], x["status"], x["observed_version"], x["error_code"]) for x in told["results"]]
+            == [(x["device_id"], x["status"], x["observed_version"], x["error_code"]) for x in result["items"]])
+    pages, offset = [], 0
+    while offset is not None:
+        page = ai.tool("get_task_result", taskId=big["id"], limit=4, offset=offset)
+        pages, offset = pages + page["results"], page["nextOffset"]
+    r.check("分页取完全部结果，按状态筛选时数量仍完整", len(pages) == 10 and ai.tool("get_task_result", taskId=big["id"], status="succeeded") | {"results": 0} | {"matched": 0} == told | {"results": 0} | {"matched": 0})
+    r.check("其他分组的密钥看不到任务与设备", "不存在或无权访问" in outsider.tool("get_task_result", taskId=big["id"])["error"] and outsider.tool("get_task_status")["matched"] == 0)
 
     conn = http.client.HTTPSConnection(PANEL.hostname, PANEL.port, context=TLS, timeout=20)
     conn.request("GET", f"/api/v1/operations/tasks/{big['id']}/report", headers={"Cookie": ad.cookie})
@@ -224,7 +257,8 @@ def main():
     item = zabbix("item.get", {"host": REAL, "filter": {"key_": "lm.uptime"}, "output": ["itemid", "value_type"]}, token)[0]
     clocks = sorted(int(h["clock"]) for h in zabbix("history.get", {"itemids": item["itemid"], "history": int(item["value_type"]), "output": ["clock"]}, token))
     gap = max((b - a for a, b in zip(clocks, clocks[1:])), default=999)
-    r.check("升级前后数据连续", len(clocks) >= 4 and gap <= 80, f"{len(clocks)} 个采样，最大间隔 {gap} 秒（周期 40 秒）")
+    earlier = sum(c < replaced for c in clocks)
+    r.check("升级前后数据连续", earlier >= 1 and len(clocks) - earlier >= 2 and gap <= 80, f"换程序前 {earlier} 个采样，之后 {len(clocks) - earlier} 个，最大间隔 {gap} 秒（周期 40 秒）")
 
     r.check("回退单独记录，后续批次自动暂停且没有执行", status(roll, back) == "rolled_back/health_check_failed" and items(roll)[back]["rolled_back_at"] and status(roll, behind) == "approved/None" and executed(behind) == 0
             and ad.get(f"/operations/tasks/{roll['id']}")[1]["paused"]["by"] == "系统")
@@ -236,6 +270,23 @@ def main():
     r.check("受理后离线、过期后恢复在线，不会补执行", ok and executed(gone) == 0 and status(gone_task, gone) == "canceled/window_expired")
     r.check("重启后没有任何设备被重复执行", max(control()["executed"].values()) == 1, control()["executed"])
 
+    # 只读诊断：结果脱敏，批量提交先预览。
+    single = ai.tool("submit_operation", operation="disk", deviceId=ten[0])
+    r.check("单台诊断取自最近采样，没有的字段为 null", single["results"][0]["result"]["disk_pct"] == 42 and single["results"][0]["stdout"] is None and single["results"][0]["exit_code"] is None)
+    ask = lambda **more: ai.tool("submit_batch_operation", operation="disk-detail", deviceIds=ten[:3], **more)
+    seen = ask()
+    batch = ask(confirm=seen["confirm"])
+    ok, _ = wait(lambda: ai.tool("get_task_status", taskId=batch["task_id"])["summary"] == {"succeeded": 3}, 60, 2)
+    texts = str(ai.tool("get_task_result", taskId=batch["task_id"]))
+    r.check("批量诊断先预览再执行，结果中的凭据已隐藏", seen["count"] == 3 and ok and "/dev/sda1  40%" in texts and "hunter2" not in texts and "abcdef123456" not in texts and "\\x1b" not in texts)
+    r.check("不能执行命令或未批准的项目", all("error" in ai.tool("submit_operation", operation=o, deviceId=ten[0]) for o in ("reboot", "sh -c id", "unapproved")) and "error" in ai.tool("submit_operation", operation="disk", deviceId=ten[0], args="/"))
+    r.check("其他分组的密钥不能诊断", "无权访问" in outsider.tool("submit_operation", operation="disk", deviceId=ten[0])["error"])
+    seen = ai.tool("request_upgrade", releaseId=RELEASE, deviceIds=[idle])
+    mine = ai.tool("request_upgrade", releaseId=RELEASE, deviceIds=[idle], reason="试一台", confirm=seen["confirm"])
+    r.check("AI 可以取消自己的申请，不能取消别人的", "error" in ai.tool("cancel_task", taskId=roll["id"]) and ai.tool("cancel_task", taskId=mine["task_id"])["canceled"] == 1 and ai.tool("get_task_status", taskId=mine["task_id"])["finished"])
+    logs = auditor.tool("get_audit_logs", limit=100)["items"]
+    r.check("审计摘要按分组提供，不含终端会话", {"update.request", "update.approve", "update.result", "diagnostic.run"} <= {x["event"] for x in logs} and not any(x["event"].startswith("terminal.open") for x in logs) and auditor.tools() == ["get_audit_logs"])
+
     viewer = f"uv-{RUN}"
     compose("run", "--rm", "--no-deps", "-T", "provision", "viewer", "--name", viewer, "--groups", "旧固件", input=PASSWORD.encode())
     v = Client()
@@ -246,15 +297,21 @@ def main():
     down, took = wait(lambda: state(idle) == ("unknown", ["service_unavailable"]), 90, 3)
     nodes = {n["id"]: n["state"] for n in ad.get("/nodes?limit=100")[1]["items"]}
     r.check("更新平台停止时只有升级不可用", down and nodes[idle] == "online" and nodes[REAL] == "online", f"{took} 秒后显示无法判断")
+    listed = {d["deviceId"]: d for d in ai.tool("list_devices", group="旧固件")["devices"]}
+    r.check("更新平台停止时 AI 的监控工具照常", listed[idle]["state"] == "online" and listed[idle]["upgrade"] == "unknown")
     control(down=False)
+    compose("stop", "operations")
+    listed = {d["deviceId"]: d for d in ai.tool("list_devices")["devices"]}
+    r.check("运维服务停止时，监控与 AI 的监控工具照常", ad.get("/nodes")[0] == 200 and listed[idle]["state"] == "online" and "监控不受影响" in ai.tool("get_task_status")["error"] and ad.get("/operations/devices")[0] == 503)
+    compose("up", "-d", "--wait", "operations")
     r.check("恢复后自动恢复", wait(lambda: state(idle)[0] == "ready", 90, 3)[0])
     configure(enabled=False)
     code, body = ad.post("/operations/upgrades", {"releaseId": RELEASE, "deviceIds": [idle], "reason": "x"})
     r.check("关闭升级功能后不能申请，已有结果仍可查看", code == 503 and items(big)[ten[0]]["status"] == "succeeded", body)
 
     events = [(e["event"], e["actor"], e["target"], e["result"]) for e in ad.get("/admin/audit")[1]["items"]]
-    want = [("update.request", "panel-admin", big["id"], "success"), ("update.approve", "panel-admin", big["id"], "failed"), ("update.approve", APPROVER, big["id"], "success"),
-            ("update.dispatch", "panel-admin", ten[1], "requested"), ("update.result", "系统", ten[1], "success"), ("update.result", "系统", ten[4], "failed"),
+    want = [("update.request", f"AI:升级助手 {RUN}", big["id"], "success"), ("update.approve", "panel-admin", real["id"], "failed"), ("update.approve", APPROVER, big["id"], "success"),
+            ("update.dispatch", f"AI:升级助手 {RUN}", ten[1], "requested"), ("update.request", "panel-admin", real["id"], "success"), ("update.result", "系统", ten[1], "success"), ("update.result", "系统", ten[4], "failed"),
             ("update.expire", "系统", late, "success"), ("update.pause", "系统", roll["id"], "success")]
     r.check("申请、审批、提交与结果都有审计记录", all(w in events for w in want), [w for w in want if w not in events] or "")
     logs = compose("logs", "--no-log-prefix", "--since", "15m", "operations", "identity", "edge").stdout.decode()
@@ -267,6 +324,9 @@ try:
 finally:
     stop.set()
     ad = admin()
+    for k in ad.get("/admin/assist")[1]["keys"]:
+        if RUN in k["name"]:
+            ad.post(f"/admin/assist/keys/{k['id']}/revoke")
     for i in [*simulated, REAL]:
         ad.post(f"/admin/devices/{i}/revoke", {"reason": "测试结束"})
     token = super_token()

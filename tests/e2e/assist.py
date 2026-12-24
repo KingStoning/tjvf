@@ -18,7 +18,7 @@ import subprocess
 import time
 import urllib.parse
 
-from stack import DEPLOY, ENV, PANEL, TLS, Report, admin, compose, fake_dns, wait
+from stack import DEPLOY, ENV, PANEL, TLS, Assistant, Report, admin, compose, fake_dns, wait
 
 p = argparse.ArgumentParser()
 p.add_argument("--image", required=True)
@@ -37,29 +37,6 @@ def docker(*cmd, check=True, **kw):
     return subprocess.run(["docker", *cmd], check=check, capture_output=True, text=True, **kw)
 
 
-class Assistant:
-    """最小的 MCP 客户端。"""
-
-    def __init__(self, key):
-        self.key = key
-
-    def rpc(self, method, params=None, note=False):
-        conn = http.client.HTTPSConnection(PANEL.hostname, PANEL.port or 443, timeout=45, context=TLS)
-        body = {"jsonrpc": "2.0", "method": method, "params": params or {}} | ({} if note else {"id": 1})
-        conn.request("POST", "/mcp", json.dumps(body), {"Authorization": f"Bearer {self.key}", "Content-Type": "application/json",
-                                                       "Accept": "application/json, text/event-stream"})
-        resp = conn.getresponse()
-        raw = resp.read()
-        return resp.status, json.loads(raw) if raw else None
-
-    def tool(self, name, /, **arguments):
-        code, body = self.rpc("tools/call", {"name": name, "arguments": arguments})
-        if code != 200 or "error" in body:
-            return {"error": body}
-        result = body["result"]
-        return {"error": result["content"][0]["text"]} if result.get("isError") else result["structuredContent"]
-
-
 def key(name, scopes, only):
     code, body = ad.post("/admin/assist/keys", {"name": name, "scopes": scopes, "groupIds": [groups[g] for g in only], "days": 1})
     assert code == 201, body
@@ -69,8 +46,8 @@ def key(name, scopes, only):
 ai = key(f"验收 {run}", ["read", "install", "organize"], ["VPS", "旧固件"])
 code, hello = ai.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "e2e", "version": "1"}})
 r.check("MCP 握手", code == 200 and hello["result"]["protocolVersion"] == "2025-06-18" and ai.rpc("notifications/initialized", note=True)[0] == 202)
-tools = {t["name"] for t in ai.rpc("tools/list")[1]["result"]["tools"]}
-r.check("工具不含撤销、维护期与运维入口", len(tools) == 11 and not any(w in t for t in tools for w in ("revoke", "maintenance", "ops", "key")), len(tools))
+tools = set(ai.tools())
+r.check("工具不含撤销、维护期与运维入口", len(tools) == 13 and not any(w in t for t in tools for w in ("revoke", "maintenance", "ops", "key")), len(tools))
 r.check("无效密钥被拒", Assistant("lmk_x").rpc("ping")[0] == 401)
 narrow = key(f"只读 {run}", ["read"], ["VPS"])
 r.check("只读密钥不能生成安装命令", "error" in narrow.tool("create_install_command", kind="agent", group="VPS"))

@@ -36,7 +36,16 @@ import type {
 import { ActionDialog, AdminSection, selectClass } from "./parts";
 import { useAdminAction, useAssist } from "./use-admin";
 
-const SCOPES: AssistScope[] = ["read", "install", "organize"];
+const SCOPES: AssistScope[] = [
+	"read",
+	"install",
+	"organize",
+	"diagnose",
+	"upgrade",
+	"audit",
+];
+/** 诊断、升级与审计须主动勾选。 */
+const DEFAULT_SCOPES = SCOPES.slice(0, 3);
 const KEY_DAYS = [7, 30, 90, 365];
 /** 分钟。服务端允许 5 分钟到 24 小时。 */
 const INSTALL_MINUTES = [60, 240, 1440];
@@ -250,7 +259,7 @@ function KeyTable({
 						<TableCell>
 							<StatusBadge status={statusOf(item)} />
 						</TableCell>
-						<TableCell className="whitespace-nowrap">
+						<TableCell className="min-w-28">
 							{item.scopes
 								.map((scope) => t(`admin.assist.scope.${scope}`))
 								.join(t("listSeparator"))}
@@ -409,7 +418,7 @@ function CheckList<T extends string>({
 function KeyForm({ data, onClose, onCreated }: FormProps) {
 	const { t } = useTranslation();
 	const [name, setName] = useState("");
-	const [scopes, setScopes] = useState<AssistScope[]>(SCOPES);
+	const [scopes, setScopes] = useState<AssistScope[]>(DEFAULT_SCOPES);
 	const [groupIds, setGroupIds] = useState<string[]>([]);
 	const [days, setDays] = useState(30);
 	const action = useAdminAction(() =>

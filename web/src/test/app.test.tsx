@@ -254,6 +254,10 @@ describe("管理", () => {
 		expect(create).toBeDisabled();
 		await user.click(dialog.getByLabelText("VPS"));
 		await user.click(dialog.getByLabelText(/^整理/));
+		// 新增的权限须主动勾选。
+		for (const name of [/^诊断/, /^申请升级/, /^审计/]) {
+			expect(dialog.getByLabelText(name)).not.toBeChecked();
+		}
 		await user.click(create);
 		expect(await screen.findByText(/Bearer lmk_example/)).toBeVisible();
 		const sent = requests.find((r) => r.path.endsWith("/assist/keys"));

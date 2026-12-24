@@ -1084,11 +1084,20 @@ func TestAIRequestsAreScopedAndNeedApproval(t *testing.T) {
 	if made["createdBy"] != "AI:升级助手" || d.status(id, "old-01") != "awaiting_approval/<nil>" || d.executed("old-01") != 0 {
 		t.Errorf("%v", made)
 	}
-	if code, _ := d.call("Bearer read", "GET", "/tasks/"+id, nil); code != 404 {
+	if code, _ := d.call("Bearer diagnose", "GET", "/tasks/"+id, nil); code != 404 {
 		t.Errorf("其他分组的密钥看到了任务: %d", code)
 	}
-	if list := d.must(d.call("Bearer read", "GET", "/tasks", nil)); len(list["items"].([]any)) != 0 {
+	if list := d.must(d.call("Bearer diagnose", "GET", "/tasks", nil)); len(list["items"].([]any)) != 0 {
 		t.Errorf("%v", list)
+	}
+	// 升级前创建的密钥只有原来的权限，看不到任何任务、诊断与审计。
+	d.users["Bearer old"] = &authz.Principal{UserID: "key-o", Username: "AI:旧密钥", Role: authz.Viewer, Groups: []node.Group{oldGroup}, Nodes: map[string]bool{"old-01": true},
+		KeyID: "o", Scopes: []string{"read", "install", "organize"}}
+	for _, path := range []string{"GET /tasks", "GET /tasks/" + id, "GET /diagnostics", "GET /audit", "POST /diagnostics", "POST /upgrades", "POST /tasks/" + id + "/cancel", "POST /tasks/" + id + "/approve"} {
+		method, target, _ := strings.Cut(path, " ")
+		if code, _ := d.call("Bearer old", method, target, obj{}); code != 404 {
+			t.Errorf("旧密钥 %s: %d", path, code)
+		}
 	}
 	// 审批、驳回、暂停与恢复只接受人员账号。
 	for _, action := range []string{"approve", "reject", "pause", "resume"} {
@@ -1158,7 +1167,23 @@ func TestDiagnostics(t *testing.T) {
 	}
 	// 取自监控数据的诊断立即得到结果，没有的数据为空，不补零。
 	d.offline("vps-02")
-	out := d.must(d.call("admin", "POST", "/diagnostics", obj{"operation": "disk", "deviceIds": []string{"vps-01", "vps-02", "ping-01"}}))
+	batch := obj{"operation": "disk", "deviceIds": []string{"vps-01", "vps-02", "ping-01"}}
+	if code, out := d.call("admin", "POST", "/diagnostics", batch); code != 409 || !strings.Contains(message(out), "先预览") {
+		t.Errorf("多台设备没有预览: %d %v", code, out)
+	}
+	batch["preview"] = true
+	seen := d.must(d.call("admin", "POST", "/diagnostics", batch))
+	if first := seen["items"].([]any)[1].(obj); seen["count"] != 3.0 || first["device_id"] != "vps-01" || first["version"] != "7.0.33" || seen["effect"] == "" || len(d.srv.Store.Tasks()) != 0 {
+		t.Errorf("%v", seen)
+	}
+	delete(batch, "preview")
+	batch["digest"] = seen["digest"]
+	batch["deviceIds"] = []string{"vps-01", "vps-02", "snmp-01"}
+	if code, _ := d.call("admin", "POST", "/diagnostics", batch); code != 409 {
+		t.Errorf("预览后换了设备: %d", code)
+	}
+	batch["deviceIds"] = []string{"ping-01", "vps-02", "vps-01"} // 顺序不影响
+	out := d.must(d.call("admin", "POST", "/diagnostics", batch))
 	id := out["id"].(string)
 	x := d.one(id, "vps-01")
 	if x["status"] != "succeeded" || x["result"].(obj)["disk_pct"] != 42.0 || x["result"].(obj)["sampled_at"] == nil || x["stdout"] != nil || x["exit_code"] != nil || x["target_version"] != nil {
