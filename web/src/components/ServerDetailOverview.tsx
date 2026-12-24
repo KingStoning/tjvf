@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { OpsEntry } from "@/features/ops/OpsEntry";
+import { useProbeText } from "@/features/operations/parts";
+import { TerminalEntry } from "@/features/operations/TerminalEntry";
 import { useDiskReading } from "@/features/servers/node-readings";
 import {
 	hasReadings,
@@ -45,6 +46,7 @@ export default function ServerDetailOverview({ node }: { node: NodeDetail }) {
 	const now = Date.parse(node.sourceHealth.lastSuccessAt ?? "") || Date.now();
 	const age = reportAge(node, now);
 	const reporting = hasReadings(node);
+	const probeText = useProbeText();
 
 	return (
 		<div>
@@ -64,7 +66,7 @@ export default function ServerDetailOverview({ node }: { node: NodeDetail }) {
 					</button>
 					<h1 className="leading-tight wrap-anywhere">{node.name}</h1>
 				</div>
-				<OpsEntry node={node} />
+				<TerminalEntry node={node} />
 			</div>
 			<section className="mt-3 flex flex-wrap gap-2">
 				<Info label={t("detail.state")}>
@@ -101,6 +103,11 @@ export default function ServerDetailOverview({ node }: { node: NodeDetail }) {
 				<Info label={t("detail.interval")}>
 					{t("sampling.seconds", { count: node.intervalSec })}
 				</Info>
+				{node.probe && (
+					<Info label={t("operations.probe.label")}>
+						{probeText(node.probe, node.probeVersion)}
+					</Info>
+				)}
 				{node.capabilities.includes("disk") && reporting && (
 					<Info label={t("detail.dataDisk")}>
 						{[

@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: 轻量设备监控平台接口
-  version: 1.1.0
+  version: 1.2.0
   description: '浏览器只访问同源接口。时间为 UTC，RFC 3339 格式。/nodes 与 /alerts 也接受 AI 接入密钥。
 
     未在此列出的地址一律返回 404。'

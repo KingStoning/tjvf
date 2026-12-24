@@ -2,6 +2,10 @@
 deploy/.env
 deploy/secrets/*
 !deploy/secrets/README.md
+deploy/config/*.json
+deploy/config/*.pem
+deploy/config/*.crt
+!deploy/config/*.sample.json
 *.key
 *.pem
 collector/gateway/registry.json

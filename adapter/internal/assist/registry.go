@@ -6,6 +6,8 @@ import (
 	"os"
 	"slices"
 	"sync"
+
+	"github.com/KingStoning/tjvf/adapter/internal/atomicfile"
 )
 
 // Registry 是写给本机采集网关的设备密钥登记表。网关每隔几秒重新读取。
@@ -48,7 +50,7 @@ func (r *Registry) change(edit func(*registryFile)) error {
 	if err != nil {
 		return err
 	}
-	return WriteFile(r.path, raw, 0o600)
+	return atomicfile.Write(r.path, raw, 0o600)
 }
 
 // Put 登记设备或更换其密钥。

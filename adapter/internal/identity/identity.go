@@ -59,6 +59,8 @@ type Server struct {
 	Site          Site
 	DisplayGroups []string
 	OpsPolicyPath string
+	// OperationsAudit 是运维服务的审计目录，只读，与本服务的记录合并展示。
+	OperationsAudit string
 	// StaleFor 是 Zabbix 不可用时沿用上次核验结果的最长时间，0 表示不沿用。
 	StaleFor time.Duration
 	// VerifyTimeout 须短于适配服务等待本服务的时间，否则适配服务会先放弃，沿用结果不起作用。
@@ -83,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /internal/v1/principal", s.internalPrincipal)
+	mux.HandleFunc("POST /internal/v1/principal", s.confirmPrincipal)
 	mux.HandleFunc("GET /api/v1/site", func(w http.ResponseWriter, _ *http.Request) { httpx.JSON(w, http.StatusOK, s.Site) })
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.write(s.logout))
@@ -299,6 +302,21 @@ func (s *Server) internalPrincipal(w http.ResponseWriter, r *http.Request) {
 	}
 	if c, ok := s.authenticate(w, r); ok {
 		httpx.JSON(w, http.StatusOK, c.principal)
+	}
+}
+
+// confirmPrincipal 供其他服务在执行写操作前核验。检查与本服务自己的写操作相同。
+func (s *Server) confirmPrincipal(w http.ResponseWriter, r *http.Request) {
+	answer := func(w http.ResponseWriter, _ *http.Request, c caller) { httpx.JSON(w, http.StatusOK, c.principal) }
+	if r.Header.Get("Authorization") == "" {
+		s.write(answer)(w, r)
+		return
+	}
+	c, ok := s.authenticateKey(w, r)
+	if ok && c.principal.Unverified {
+		unavailable(w)
+	} else if ok {
+		answer(w, r, c)
 	}
 }
 

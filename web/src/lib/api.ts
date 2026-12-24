@@ -17,6 +17,12 @@ import type {
 	Site,
 	SourceHealth,
 } from "@/types/api";
+import type {
+	BastionAsset,
+	OperationsOverview,
+	TerminalDetail,
+	TerminalService,
+} from "@/types/operations";
 
 const BASE = "/api/v1";
 const PAGE_SIZE = 100;
@@ -166,6 +172,34 @@ export const createInstall = (body: AssistInstallRequest) =>
 
 export const revokeInstall = (installId: string) =>
 	post(`/admin/assist/installs/${id(installId)}/revoke`);
+
+export const fetchOperations = (signal?: AbortSignal) =>
+	get<OperationsOverview>("/operations/devices", signal);
+
+export const fetchTerminal = (nodeId: string, signal?: AbortSignal) =>
+	get<TerminalDetail>(`/operations/devices/${id(nodeId)}`, signal);
+
+export const searchBastionAssets = (query: string, signal?: AbortSignal) =>
+	get<{ items: BastionAsset[] }>(`/operations/assets?q=${id(query)}`, signal);
+
+export const registerTerminal = (
+	nodeId: string,
+	body: { service: TerminalService; assetId: string },
+) => post(`/operations/devices/${id(nodeId)}/terminal`, body);
+
+export const verifyTerminal = (
+	nodeId: string,
+	body: { bootId: string } | { note: string },
+) => post(`/operations/devices/${id(nodeId)}/terminal/verify`, body);
+
+export const openTerminal = (nodeId: string, ticket: string) =>
+	post<{ url: string; sessionId: string }>(
+		`/operations/devices/${id(nodeId)}/sessions`,
+		{ ticket },
+	);
+
+export const endTerminal = (sessionId: string) =>
+	post(`/operations/sessions/${id(sessionId)}/end`);
 
 export const fetchAudit = (signal?: AbortSignal) =>
 	get<{ items: AuditRecord[] }>("/admin/audit", signal);

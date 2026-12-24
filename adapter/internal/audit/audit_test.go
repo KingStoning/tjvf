@@ -103,3 +103,33 @@ func TestConcurrentAppend(t *testing.T) {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
 }
+
+func TestReadRecentFromAnotherService(t *testing.T) {
+	dir := t.TempDir()
+	if got, err := ReadRecent(filepath.Join(dir, "none"), 10); err != nil || len(got) != 0 {
+		t.Fatalf("%v %v", got, err)
+	}
+	l, err := Open(dir, []byte("k"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []string{"a", "b", "c"} {
+		if _, err := l.Append(Record{Event: e}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := ReadRecent(dir, 2)
+	if err != nil || len(got) != 2 || got[0].Event != "c" || got[1].Event != "b" {
+		t.Errorf("%v %v", got, err)
+	}
+	// 半行不会被当作有效记录，核验也必须报错。
+	f, _ := os.OpenFile(filepath.Join(dir, currentName), os.O_APPEND|os.O_WRONLY, 0)
+	_, _ = f.WriteString(`{"seq":4,"ev`)
+	f.Close()
+	if _, err := ReadRecent(dir, 2); err == nil {
+		t.Error("接受了不完整的记录")
+	}
+	if _, err := l.Verify(); err == nil {
+		t.Error("核验没有发现不完整的记录")
+	}
+}

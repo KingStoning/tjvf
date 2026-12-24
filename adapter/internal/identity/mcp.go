@@ -25,7 +25,7 @@ import (
 var protocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
 const (
-	version        = "1.1.0"
+	version        = "1.2.0"
 	maxMCPBody     = 64 << 10
 	maxEdits       = 100
 	historySamples = 48

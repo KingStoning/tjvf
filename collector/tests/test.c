@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/syscall.h>
+#include <sys/utsname.h>
 #include <sys/vfs.h>
 #include <time.h>
 #include <unistd.h>
@@ -629,6 +630,91 @@ static void test_report(void)
     CHECK(report_encode(&c, &r, 1000, small, sizeof small) == -1);
 }
 
+/* 替换系统调用，用来模拟不同固件的内核版本字符串。 */
+static const char *fake_release;
+int uname(struct utsname *u)
+{
+    memset(u, 0, sizeof *u);
+    snprintf(u->release, sizeof u->release, "%s", fake_release);
+    strcpy(u->machine, "armv5tejl");
+    return 0;
+}
+
+static void header_value(const char *req, const char *name, char *out, size_t size)
+{
+    const char *p = strstr(req, name);
+
+    out[0] = 0;
+    CHECK(p);
+    if (p)
+        snprintf(out, size, "%.*s", (int)strcspn(p + strlen(name), "\r"), p + strlen(name));
+}
+
+static void expect_mac(const struct config *c, const char *text, const char *got)
+{
+    static const char digits[] = "0123456789abcdef";
+    unsigned char mac[SHA256_LEN];
+    char hex[2 * SHA256_LEN + 1] = "";
+    struct hmac m;
+    size_t i;
+
+    hmac_init(&m, c->key, sizeof c->key);
+    hmac_update(&m, text, strlen(text));
+    hmac_final(&m, mac);
+    for (i = 0; i < sizeof mac; i++) {
+        hex[2 * i] = digits[mac[i] >> 4];
+        hex[2 * i + 1] = digits[mac[i] & 15];
+    }
+    CHECK(!strcmp(hex, got));
+}
+
+/* 版本请求头：旧网关会忽略它，因此报文与原有签名不能有任何变化。 */
+static void test_probe_header(void)
+{
+    struct config c = {.interval = 60, .gateway_port = 8460};
+    struct record r = {.at_ms = 1000, .uptime = UNKNOWN, .cpu = UNKNOWN, .mem = UNKNOWN, .rx = UNKNOWN, .tx = UNKNOWN};
+    char req[1408], nonce[17], when[24], probe[128], sig[80], text[900];
+    const char *body;
+    int n;
+
+    memset(c.key, 7, sizeof c.key);
+    strcpy(c.device_id, "dev-01");
+    fake_release = "2.6.39 (x)\r\nX: 1";
+    n = report_request(&c, &r, 1000, 0, nonce, req, sizeof req);
+    CHECK(n > 0 && (size_t)n == strlen(req) && strlen(nonce) == 16);
+    body = strstr(req, "\r\n\r\n") + 4;
+    CHECK(strstr(body, "\"v\":1") && !strstr(body, "probe") && !strstr(body, "armv5tejl"));
+    header_value(req, "X-Litemon-Time: ", when, sizeof when);
+    header_value(req, "X-Litemon-Signature: ", sig, sizeof sig);
+    snprintf(text, sizeof text, "litemon-report-v1\ndev-01\n%s\n%s\n%s", when, nonce, body);
+    expect_mac(&c, text, sig);
+    header_value(req, "X-Litemon-Probe: ", probe, sizeof probe);
+    CHECK(!strcmp(probe, VERSION " dev 2.6.39--x---X--1 armv5tejl")); /* 换行与空格不能进入请求头 */
+    header_value(req, "X-Litemon-Probe-Signature: ", sig, sizeof sig);
+    snprintf(text, sizeof text, "litemon-probe-v1\ndev-01\n%s\n%s", nonce, probe);
+    expect_mac(&c, text, sig);
+
+    fake_release = "";
+    report_request(&c, &r, 1000, 0, nonce, req, sizeof req);
+    header_value(req, "X-Litemon-Probe: ", probe, sizeof probe);
+    CHECK(!strcmp(probe, VERSION " dev - armv5tejl"));
+
+    /* 各字段都取最大长度时仍放得下，空间不足时报错而不是截断。 */
+    memset(c.device_id, 'd', 64);
+    memset(c.disk_mount, 'm', 128);
+    memset(r.boot, 'a', 32);
+    fake_release = "4.1.0-very-long-vendor-kernel-suffix-that-must-be-cut";
+    r.uptime = r.rx = r.tx = r.disk_avail = 999999999999999999;
+    r.cpu = r.mem = r.disk_pct = 10000;
+    r.disk_due = 1;
+    r.disk_seq = 4294967295u;
+    n = report_request(&c, &r, 1000, 0, nonce, req, sizeof req);
+    CHECK(n > 0 && n < 1280);
+    header_value(req, "X-Litemon-Probe: ", probe, sizeof probe);
+    CHECK(!strcmp(probe, VERSION " dev 4.1.0-very-long-vendor-kernel-su armv5tejl"));
+    CHECK(report_request(&c, &r, 1000, 0, nonce, req, 600) == -1);
+}
+
 static void test_reply(void)
 {
     static const char good[] = "HTTP/1.1 200 OK\r\nDate: x\r\nx-litemon-time: 1800000000\r\n"
@@ -684,6 +770,7 @@ int main(void)
     test_records();
     test_dns();
     test_report();
+    test_probe_header();
     test_reply();
     snprintf(cmd, sizeof cmd, "rm -rf %s", dir);
     if (system(cmd))

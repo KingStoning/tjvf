@@ -148,7 +148,8 @@ func (s *Server) keyCaller(ctx context.Context, key *assist.Key) (caller, error)
 	if err != nil {
 		return caller{}, err
 	}
-	p := authz.Principal{UserID: "key-" + key.ID, Username: keyActor(key), Role: authz.Viewer, Groups: []node.Group{}, Nodes: make(map[string]bool, len(hosts))}
+	p := authz.Principal{UserID: "key-" + key.ID, Username: keyActor(key), Role: authz.Viewer, Groups: []node.Group{}, Nodes: make(map[string]bool, len(hosts)),
+		KeyID: key.ID, Scopes: key.Scopes}
 	s.fillAccess(&p, groups, hosts)
 	s.remember(fingerprint, p)
 	c.principal = &p

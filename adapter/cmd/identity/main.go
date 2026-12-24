@@ -80,6 +80,7 @@ func run() error {
 		siteName  = c.String("SITE_NAME", "设备监控")
 		siteDesc  = c.String("SITE_DESCRIPTION", "轻量设备监控平台")
 		policy    = c.Optional("OPS_POLICY_FILE")
+		opsAudit  = c.Optional("OPERATIONS_AUDIT_DIR")
 	)
 	log, master, err := openAudit(&c)
 	if err != nil {
@@ -93,7 +94,7 @@ func run() error {
 	srv := &identity.Server{
 		Zabbix: zabbix.New(zabbixURL, timeout, identity.Methods...), Sealer: sealer, Audit: log,
 		Site: identity.Site{Name: siteName, Description: siteDesc}, DisplayGroups: groups,
-		OpsPolicyPath: policy, StaleFor: staleFor, VerifyTimeout: timeout / 2, Now: time.Now,
+		OpsPolicyPath: policy, OperationsAudit: opsAudit, StaleFor: staleFor, VerifyTimeout: timeout / 2, Now: time.Now,
 		LoginIP: ratelimit.New(20, 20), LoginUser: ratelimit.New(6, 6),
 	}
 	if srv.Assist, err = openAssist(timeout); err != nil {

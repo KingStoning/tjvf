@@ -101,6 +101,8 @@ type Node struct {
 	Capabilities   []string   `json:"capabilities"`
 	Maintenance    bool       `json:"maintenance"`
 	Stale          bool       `json:"stale"`
+	Probe          string     `json:"probe,omitempty"`
+	ProbeVersion   *string    `json:"probeVersion"` // 为空表示采集程序没有报告版本
 }
 
 // Upstream 描述计算状态时采集链路的健康情况。
@@ -202,6 +204,10 @@ func (h *Host) View(now time.Time, up Upstream) Node {
 	if seen := h.LastSeen(); seen > 0 {
 		t := time.Unix(seen, 0).UTC()
 		n.AsOf = &t
+	}
+	p := h.Probe()
+	if n.Probe = p.Type; p.Version != "" {
+		n.ProbeVersion = &p.Version
 	}
 	if state == Offline || state == Pending || state == Reachable {
 		return n

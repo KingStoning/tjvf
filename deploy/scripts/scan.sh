@@ -15,7 +15,7 @@ trivy() {
 extra="$*"
 status=0
 {
-	for name in edge adapter identity provision backup gateway; do echo "litemon/$name:$version"; done
+	for name in edge adapter identity operations provision backup gateway; do echo "litemon/$name:$version"; done
 	sed -n 's/^运行 \([^ ]*\) \([^ ]*\)$/\1@\2/p' deploy/images.lock
 } >"$out/images.txt"
 while read -r image <&3; do

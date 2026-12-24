@@ -32,7 +32,13 @@ const SPECIAL = {
 	12: { state: "source_error", age: 900, stale: true },
 	14: { diskState: "error", diskPct: null, diskAvailBytes: null },
 	16: { state: "pending", age: null },
-	18: { state: "reachable", capabilities: [], ...NO_READINGS },
+	18: {
+		state: "reachable",
+		capabilities: [],
+		probe: "reachability",
+		probeVersion: null,
+		...NO_READINGS,
+	},
 	20: { memPct: 92.7 },
 	22: { state: "offline", age: 93_600, maintenance: true },
 	24: { cpuPct: null, txBps: null, rxBps: null },
@@ -60,6 +66,9 @@ export function makeDevice(index, now) {
 		capabilities: ALL,
 		maintenance: false,
 		stale: false,
+		probe: group.name === "VPS" ? "agent" : "collector",
+		// 旧采集器不报告版本，界面应显示“版本未知”。
+		probeVersion: group.name === "VPS" ? "7.0.33" : index % 4 ? null : "1.2.0",
 		...special,
 		asOf: age === null ? null : iso(now - age * 1000),
 	};
@@ -81,6 +90,10 @@ export const SCENARIOS = {
 	default: (devices) => ({ devices }),
 	/** 旧设备网关已填写但不能使用，其余与默认相同。 */
 	"gateway-issue": (devices) => ({ devices }),
+	/** 已接入堡垒机。 */
+	operations: (devices) => ({ devices }),
+	/** 运维服务停止，监控应照常显示。 */
+	"operations-down": (devices) => ({ devices }),
 	/** 全部正常。 */
 	healthy: (devices, now) => ({
 		devices: devices.map((device, index) => ({
@@ -181,6 +194,46 @@ function makeSeries(device, metric, from, to) {
 	};
 }
 
+/** 设备能力。前几台覆盖终端的各种状态，其余没有登记。 */
+function makeCapability(device, index) {
+	const local = device.probe !== "reachability";
+	const states = ["ready", "unverified", "unbound", "no_service"];
+	const state = local ? (states[index] ?? "unknown") : "monitor_only";
+	const services = { unbound: "dropbear", no_service: "none" };
+	return {
+		id: device.id,
+		name: device.name,
+		state: device.state,
+		groups: device.groups,
+		probe: {
+			type: device.probe,
+			version: device.probeVersion,
+			platform: device.probe === "agent" ? "Ubuntu 24.04 LTS · x86_64" : "",
+			observedAt: device.probeVersion && device.asOf,
+		},
+		terminal: {
+			state,
+			service: index < 2 ? "ssh" : (services[state] ?? "unknown"),
+			access: index < 2 ? "allowed" : "no_grant",
+			active: 0,
+			asset:
+				index < 2
+					? {
+							id: `asset-${index + 1}`,
+							name: `asset-${index + 1}`,
+							verifiedBy: index === 0 ? "admin" : "",
+							verifiedAt: index === 0 ? device.asOf : null,
+							method: index === 0 ? "boot_id" : "",
+							issue: "",
+						}
+					: null,
+		},
+		update: local
+			? { state: "needs_migration", reasons: ["no_updater"] }
+			: { state: "not_applicable", reasons: [] },
+	};
+}
+
 const error = (status, code, message) => ({
 	status,
 	body: { error: { code, message } },
@@ -198,6 +251,8 @@ export function createMockApi({
 	const audit = [];
 	const maintenance = [];
 	const assist = { keys: [], installs: [] };
+	const terminals = new Map();
+	const sessions = [];
 	const revoked = new Set();
 	const overrides = new Map();
 	const record = (event, target, detail = "", ticket = "") => {
@@ -264,6 +319,9 @@ export function createMockApi({
 
 		const state = snapshot();
 		if (path.startsWith("/admin/")) return admin(route, path, body, state);
+		if (path.startsWith("/operations/")) {
+			return operations(route, path, body, state);
+		}
 		if (path.startsWith("/ops/nodes/")) {
 			const id = path.split("/")[3];
 			const available = user.role === "admin" && id === "dev-0001";
@@ -428,6 +486,154 @@ export function createMockApi({
 			},
 			201,
 		);
+	}
+
+	function capability(device, index) {
+		const item = makeCapability(device, index);
+		Object.assign(item.terminal, terminals.get(device.id));
+		item.terminal.active = sessions.filter(
+			(s) => s.nodeId === device.id && s.state === "connected",
+		).length;
+		return item;
+	}
+
+	function terminal(method, id, action, body, state, features) {
+		const index = state.devices.findIndex((device) => device.id === id);
+		if (index < 0) return error(404, "not_found", "资源不存在");
+		const device = capability(state.devices[index], index);
+		const { state: service, access, asset } = device.terminal;
+		if (method === "GET") {
+			const on = features.terminal.status === "ok";
+			const granted = access === "allowed";
+			const checks = {
+				feature: on,
+				bastion: on || null,
+				bound: asset !== null,
+				verified: asset ? service === "ready" : null,
+				grant: granted,
+				user: granted || null,
+				mfa: granted || null,
+				permission: (granted && asset !== null) || null,
+				account: (granted && asset !== null) || null,
+			};
+			return ok({
+				device,
+				features,
+				checks: Object.entries(checks).map(([code, value]) => ({
+					code,
+					ok: value,
+				})),
+				sessions: sessions.filter((s) => s.nodeId === id),
+				bootId: true,
+				bastion: "https://bastion.example.com",
+			});
+		}
+		if (action === "sessions") {
+			if (service !== "ready" || access !== "allowed") {
+				return error(403, "terminal_denied", "当前账号没有有效的终端授权");
+			}
+			const { auditId } = record("terminal.open", id, "", body.ticket).body;
+			sessions.unshift({
+				id: auditId,
+				nodeId: id,
+				user: user.username,
+				state: "connected",
+				ticket: body.ticket,
+				reason: "",
+				requestedAt: iso(now()),
+				connectedAt: iso(now()),
+				endedAt: null,
+				count: 1,
+				unconfirmed: false,
+				mine: true,
+			});
+			return ok(
+				{
+					url: `https://bastion.example.com/luna/connect?login_to=${asset.id}`,
+					sessionId: auditId,
+				},
+				201,
+			);
+		}
+		if (action === "verify") {
+			if (body.bootId && !body.bootId.startsWith("0123")) {
+				return error(
+					409,
+					"rejected",
+					"开机标识不一致：这项资产不是这台设备，或设备刚刚重启。确认是同一台时，请等待一个采样周期后重试",
+				);
+			}
+			terminals.set(id, {
+				state: "ready",
+				asset: {
+					...asset,
+					verifiedAt: iso(now()),
+					method: body.bootId ? "boot_id" : "manual",
+				},
+			});
+			return record("terminal.verify", id, body.note);
+		}
+		const bound = body.assetId
+			? { id: body.assetId, name: body.assetId, method: "", issue: "" }
+			: null;
+		terminals.set(id, {
+			service: body.service,
+			asset: bound,
+			state: bound
+				? "unverified"
+				: ({ none: "no_service", unknown: "unknown" }[body.service] ??
+					"unbound"),
+		});
+		return record("terminal.register", id, body.service);
+	}
+
+	function operations(route, path, body, state) {
+		if (user.role !== "admin") return error(404, "not_found", "资源不存在");
+		if (scenario === "operations-down") {
+			return error(
+				503,
+				"operations_unavailable",
+				"运维服务暂时不可用，监控不受影响",
+			);
+		}
+		const status = scenario === "operations" ? "ok" : "off";
+		const features = {
+			terminal: { status, message: "" },
+			updates: { status: "off", message: "" },
+		};
+		const [, , resource, id, , action] = path.split("/");
+		if (route === "GET /operations/devices") {
+			return ok({
+				items: state.devices.map(capability),
+				features,
+				asOf: iso(state.at),
+			});
+		}
+		if (route === "GET /operations/assets") {
+			return ok({
+				items: ["asset-8", "asset-9"].map((name) => ({
+					id: name,
+					name,
+					platform: "Linux",
+					ssh: true,
+				})),
+			});
+		}
+		if (resource === "devices") {
+			const last = action ?? path.split("/")[4];
+			return terminal(route.split(" ")[0], id, last, body, state, features);
+		}
+		if (resource === "sessions") {
+			const session = sessions.find((s) => s.id === id);
+			if (!session) return error(404, "not_found", "资源不存在");
+			Object.assign(session, {
+				state: "ended",
+				reason: "ended_in_panel",
+				endedAt: iso(now()),
+			});
+			return record("terminal.close", session.nodeId);
+		}
+		return error(404, "not_found", "资源不存在");
 	}
 
 	function admin(route, path, body, state) {

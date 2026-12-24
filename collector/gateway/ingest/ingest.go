@@ -36,7 +36,10 @@ const (
 	statusBadClock = http.StatusConflict
 )
 
-var noncePattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
+var (
+	noncePattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	probePattern = regexp.MustCompile(`^[A-Za-z0-9._+-]{1,32}( [A-Za-z0-9._+-]{1,32}){3}$`)
+)
 
 // Sender 是写入监控中心的能力。
 type Sender interface {
@@ -137,7 +140,7 @@ func (g *Gateway) report(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	status := g.accept(dev, r.RemoteAddr, when, nonce, body)
+	status := g.accept(dev, r.RemoteAddr, when, nonce, body, probe(dev.Key, id, nonce, r.Header))
 	if status == http.StatusOK {
 		g.accepted.Add(1)
 	} else {
@@ -146,7 +149,17 @@ func (g *Gateway) report(w http.ResponseWriter, r *http.Request) {
 	g.reply(w, dev.Key, nonce, status)
 }
 
-func (g *Gateway) accept(dev *registry.Device, remote, when, nonce string, body []byte) int {
+// probe 读取采集器的“版本 构建目标 内核 机器类型”。1.1.0 及更早的采集器没有这个请求头；
+// 签名不符时按没有处理，不影响读数。
+func probe(key []byte, id, nonce string, h http.Header) string {
+	v := h.Get("X-Litemon-Probe")
+	if !probePattern.MatchString(v) || !hmac.Equal([]byte(sign(key, "litemon-probe-v1", id, nonce, v)), []byte(h.Get("X-Litemon-Probe-Signature"))) {
+		return ""
+	}
+	return v
+}
+
+func (g *Gateway) accept(dev *registry.Device, remote, when, nonce string, body []byte, probe string) int {
 	addr, err := netip.ParseAddrPort(remote)
 	if !dev.Enabled || err != nil || !dev.Allows(addr.Addr()) {
 		g.note(dev.ID, "设备已停用或来源网段未授权")
@@ -192,7 +205,7 @@ func (g *Gateway) accept(dev *registry.Device, remote, when, nonce string, body 
 		st.diskN, st.hasDisk = rep.Disk.N, true
 	}
 	st.lastAt, st.boot, st.bootAt, st.lastError = now, rep.Boot, rep.bootAt(now), ""
-	st.pending = merge(rep.values(dev.ID, now, withDisk), st.pending)
+	st.pending = merge(rep.values(dev.ID, now, withDisk, probe), st.pending)
 	select {
 	case g.wake <- struct{}{}:
 	default:

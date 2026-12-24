@@ -8,8 +8,9 @@ zabbix_export:
       template: 'LiteMon Legacy Collector'
       name: '轻量监控 旧机采集器'
       description: |
-        旧固件采集器经授权网关写入的 trapper 项。每分钟 7 项，数据盘每 5 分钟一次。
-        模板版本：1.0.0
+        旧固件采集器经授权网关写入的 trapper 项。每分钟 9 项，数据盘每 5 分钟一次。
+        版本与平台由 1.2.0 起的采集器提供，更早的采集器没有这一项。
+        模板版本：1.1.0
       groups:
         - name: 轻量监控
       items:
@@ -26,6 +27,22 @@ zabbix_export:
           tags:
             - tag: metric
               value: cpu_pct
+        - uuid: 3a2c221f2a6941a7b35875c14f790725
+          name: 开机标识
+          type: TRAP
+          key: lm.boot
+          delay: '0'
+          history: 7d
+          value_type: CHAR
+          trends: '0'
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: boot_id
         - uuid: 01da0b3f98b9468fb55233eb6d2d5542
           name: 数据盘普通用户可用空间
           type: TRAP
@@ -195,6 +212,22 @@ zabbix_export:
           tags:
             - tag: metric
               value: net_tx
+        - uuid: 2bd1b5782d484ede95e4e51a13dfe418
+          name: 采集器版本与平台
+          type: TRAP
+          key: lm.probe
+          delay: '0'
+          history: 7d
+          value_type: CHAR
+          trends: '0'
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: probe
         - uuid: e1643106a2c14fd2a6d4647589ee87cd
           name: 运行时间
           type: TRAP

@@ -10,5 +10,6 @@
 | `agent_enroll_psk` | Agent 首次注册的预共享密钥 |
 | `session_key` | 会话加密与审计签名。更换后所有用户需重新登录，旧审计日志须用旧密钥核验 |
 | `registry/registry.json` | 采集网关的设备密钥登记表，仅在本机启用网关时需要 |
+| `operations/bastion` | 堡垒机接口账号的 `AccessKeyID:Secret`，启用终端功能时由管理员放入，见[终端](../../docs/terminal.md) |
 
 备份不包含这些文件，请另行离线保存一份。

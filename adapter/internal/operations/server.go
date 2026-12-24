@@ -1,0 +1,177 @@
+package operations
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/KingStoning/tjvf/adapter/internal/audit"
+	"github.com/KingStoning/tjvf/adapter/internal/authz"
+	"github.com/KingStoning/tjvf/adapter/internal/httpx"
+	"github.com/KingStoning/tjvf/adapter/internal/node"
+	"github.com/KingStoning/tjvf/adapter/internal/ratelimit"
+	"github.com/KingStoning/tjvf/adapter/internal/source"
+)
+
+// tickEvery 是后台核对的间隔，决定撤销授权后多久终止会话。
+const tickEvery = 5 * time.Second
+
+// Identity 核验请求的调用者。Confirm 用于写操作，另外检查来源与防跨站令牌。
+type Identity interface {
+	Resolve(ctx context.Context, header http.Header) (*authz.Principal, error)
+	Confirm(ctx context.Context, header http.Header) (*authz.Principal, error)
+}
+
+// Monitor 提供设备与最近读数。
+type Monitor interface {
+	Current(ctx context.Context) (*source.Snapshot, source.Status, error)
+}
+
+// Server 持有服务依赖。
+type Server struct {
+	Auth           Identity
+	Monitor        Monitor
+	Store          *Store
+	Audit          *audit.Log
+	Limit          *ratelimit.Limiter
+	ConfigDir      string
+	CredentialsDir string // 访问堡垒机与更新服务的凭据
+	Now            func() time.Time
+	conn           connections
+}
+
+// Handler 返回路由。地址都以 /api/v1/operations/ 开头，入口代理据此转发。
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	mux.HandleFunc("GET /api/v1/operations/devices", s.read(scopeRead, s.listDevices))
+	mux.HandleFunc("GET /api/v1/operations/devices/{id}", s.read(scopeRead, s.getDevice))
+	mux.HandleFunc("GET /api/v1/operations/assets", s.read(humanOnly, s.searchAssets))
+	mux.HandleFunc("POST /api/v1/operations/devices/{id}/terminal", s.write(humanOnly, s.registerTerminal))
+	mux.HandleFunc("POST /api/v1/operations/devices/{id}/terminal/verify", s.write(humanOnly, s.verifyTerminal))
+	mux.HandleFunc("POST /api/v1/operations/devices/{id}/sessions", s.write(humanOnly, s.openTerminal))
+	mux.HandleFunc("POST /api/v1/operations/sessions/{id}/end", s.write(humanOnly, s.endTerminal))
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { notFound(w) })
+	return mux
+}
+
+// Run 在后台核对会话与外部系统。单次异常不影响后续执行。
+func (s *Server) Run(ctx context.Context) {
+	safely := func(what string, f func()) {
+		defer func() {
+			if p := recover(); p != nil {
+				slog.Error("后台任务崩溃", "task", what, "panic", p)
+			}
+		}()
+		f()
+	}
+	tick := time.NewTicker(tickEvery)
+	defer tick.Stop()
+	for n := 0; ; n++ {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		if n%4 == 0 {
+			safely("堡垒机健康检查", func() { s.checkBastion(ctx) })
+		}
+		safely("会话核对", func() { s.reconcileSessions(ctx, n%12 == 0) })
+		if n%60 == 0 {
+			safely("资产核对", func() { s.refreshAssets(ctx) })
+		}
+	}
+}
+
+// AI 接入密钥的权限名称，与 assist 包一致。
+const (
+	scopeRead = "read"
+	humanOnly = "" // 只接受人员账号
+)
+
+// view 是一次请求看到的内容：调用者、配置与监控快照。
+type view struct {
+	*authz.Principal
+	cfg    *Config
+	cfgErr error
+	snap   *source.Snapshot
+	status source.Status
+	now    time.Time
+}
+
+type handler func(http.ResponseWriter, *http.Request, *view)
+
+func (s *Server) read(scope string, next handler) http.HandlerFunc {
+	return s.guard(scope, s.Auth.Resolve, next)
+}
+
+func (s *Server) write(scope string, next handler) http.HandlerFunc {
+	return s.guard(scope, s.Auth.Confirm, next)
+}
+
+// guard 逐请求核验调用者。人员须为管理员角色；密钥须有对应权限。
+// 其余一律返回与不存在相同的结果，不提示这些功能的存在。
+func (s *Server) guard(scope string, verify func(context.Context, http.Header) (*authz.Principal, error), next handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, err := verify(r.Context(), r.Header)
+		switch {
+		case errors.Is(err, authz.ErrUnauthenticated):
+			httpx.Error(w, http.StatusUnauthorized, "unauthenticated", "请先登录")
+			return
+		case errors.Is(err, authz.ErrForbidden):
+			httpx.Error(w, http.StatusForbidden, "forbidden", "页面已过期，请刷新后重试")
+			return
+		case err != nil:
+			httpx.Error(w, http.StatusServiceUnavailable, "identity_unavailable", "暂时无法核验登录状态")
+			return
+		}
+		if p.KeyID == "" && p.Role != authz.Admin || p.KeyID != "" && (scope == humanOnly || !slices.Contains(p.Scopes, scope)) {
+			notFound(w)
+			return
+		}
+		if ok, wait := s.Limit.Allow(p.UserID); !ok {
+			httpx.TooMany(w, wait)
+			return
+		}
+		v, err := s.look(r.Context(), p)
+		if err != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "source_unavailable", "监控中心暂时不可用，请稍后再试")
+			return
+		}
+		next(w, r, v)
+	}
+}
+
+func (s *Server) look(ctx context.Context, p *authz.Principal) (*view, error) {
+	snap, status, err := s.Monitor.Current(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v := &view{Principal: p, snap: snap, status: status, now: s.Now()}
+	v.cfg, v.cfgErr = LoadConfig(s.ConfigDir)
+	if v.cfgErr != nil {
+		slog.Error("运维配置无效，相关功能已停用", "error", v.cfgErr)
+		v.cfg = &Config{}
+	}
+	return v, nil
+}
+
+func notFound(w http.ResponseWriter) {
+	httpx.Error(w, http.StatusNotFound, "not_found", "内容不存在或无权访问")
+}
+
+// host 返回调用者有权查看的设备。
+func (v *view) host(id string) (*node.Host, bool) {
+	h, ok := v.snap.ByID[id]
+	return h, ok && len(v.Visible(h)) > 0
+}
+
+// monitored 是设备当前的监控读数。
+func (v *view) monitored(h *node.Host) node.Node {
+	return h.View(v.now, v.snap.Upstream(h, v.status, v.now))
+}

@@ -158,7 +158,7 @@ func explain(err error) (status int, code, message string) {
 	switch {
 	case errors.As(err, &ue):
 		return ue.status, "rejected", ue.message
-	case errors.Is(err, errAudit):
+	case errors.Is(err, audit.ErrUnavailable):
 		return http.StatusServiceUnavailable, "audit_unavailable", "审计服务异常，操作未执行"
 	case errors.Is(err, assist.ErrStorage):
 		slog.Error("接入状态无法保存", "error", err)
@@ -181,21 +181,8 @@ func nameTaken(err error) bool {
 	return errors.As(err, &apiErr) && strings.Contains(apiErr.Data, "already exists")
 }
 
-var errAudit = errors.New("audit unavailable")
-
-// perform 先写入操作意图再执行。审计不可用时操作不会发生。
 func (s *Server) perform(rec audit.Record, action func() error) (string, error) {
-	rec.AuditID, rec.Result = audit.NewID(), "requested"
-	if _, err := s.Audit.Append(rec); err != nil {
-		return "", errAudit
-	}
-	err := action()
-	rec.Result = "success"
-	if err != nil {
-		rec.Result = "failed"
-	}
-	s.record(rec)
-	return rec.AuditID, err
+	return s.Audit.Perform(rec, action)
 }
 
 func (s *Server) audited(w http.ResponseWriter, rec audit.Record, action func() error) {
@@ -508,6 +495,15 @@ func (s *Server) listAudit(w http.ResponseWriter, _ *http.Request, _ caller) {
 		httpx.Error(w, http.StatusServiceUnavailable, "audit_unavailable", "审计服务异常")
 		return
 	}
+	if s.OperationsAudit != "" {
+		// 两个服务各自维护审计链，互不影响。运维服务的记录读取失败时仍展示本服务的记录。
+		more, err := audit.ReadRecent(s.OperationsAudit, 2*auditPageSize)
+		if err != nil {
+			slog.Error("运维服务的审计记录无法读取", "error", err)
+		}
+		records = append(records, more...)
+		slices.SortStableFunc(records, func(a, b audit.Record) int { return b.Time.Compare(a.Time) })
+	}
 	type entry struct {
 		Time    time.Time `json:"time"`
 		AuditID string    `json:"auditId"`
@@ -520,11 +516,12 @@ func (s *Server) listAudit(w http.ResponseWriter, _ *http.Request, _ caller) {
 	}
 	items, seen := []entry{}, map[string]bool{}
 	for _, rec := range records {
-		// 意图与结果共用编号，只展示较新的结果。
-		if seen[rec.AuditID] || len(items) >= auditPageSize {
+		// 意图与结果共用编号，只展示较新的结果。终端会话的打开、连接与结束也共用编号，分别展示。
+		key := rec.AuditID + rec.Event
+		if seen[key] || len(items) >= auditPageSize {
 			continue
 		}
-		seen[rec.AuditID] = true
+		seen[key] = true
 		items = append(items, entry{rec.Time, rec.AuditID, rec.Event, rec.Actor, rec.Target, rec.Ticket, rec.Result, rec.Detail})
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": items})

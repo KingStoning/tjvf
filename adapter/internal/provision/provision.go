@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/KingStoning/tjvf/adapter/internal/atomicfile"
 	"github.com/KingStoning/tjvf/adapter/internal/onboard"
 	"github.com/KingStoning/tjvf/adapter/internal/zabbix"
 )
@@ -59,6 +60,7 @@ type Config struct {
 	TemplateDir   string
 	TokenOut      string
 	AssistOut     string            // AI 接入与一键安装所用账号的令牌文件，留空则不启用
+	AuditKeyOut   string            // 运维服务的审计签名密钥，不存在时生成一次
 	Gateways      map[string]string // 技术名称 -> 展示名
 	EnrollPSK     string            // Agent 首次注册使用的预共享密钥，可为空
 }
@@ -186,6 +188,9 @@ func (r *Runner) Init(ctx context.Context, c Config) error {
 		return err
 	}
 	if err := r.infrastructure(ctx, c, groups); err != nil {
+		return err
+	}
+	if err := auditKey(c.AuditKeyOut); err != nil {
 		return err
 	}
 	// 最新值窗口默认 24 小时，放宽到 7 天，使失联数日的设备仍有准确的最后上报时间。
@@ -361,6 +366,18 @@ func (r *Runner) serviceToken(ctx context.Context, userID, name, path string) er
 	}
 	slog.Info("已签发服务令牌", "name", name)
 	return os.Rename(tmp, path)
+}
+
+// auditKey 生成审计签名密钥。已有的密钥不能更换，否则旧记录无法核验。
+func auditKey(path string) error {
+	if path == "" {
+		return nil
+	}
+	if raw, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(raw))) >= 32 {
+		return nil
+	}
+	slog.Info("已生成运维服务的审计密钥")
+	return atomicfile.Write(path, []byte(onboard.NewKey()+"\n"), 0o440)
 }
 
 // registration 让首次出现的设备以停用状态进入待审核分组。

@@ -5,9 +5,13 @@ import { AssistPanel } from "@/features/admin/AssistPanel";
 import { AuditPanel } from "@/features/admin/AuditPanel";
 import { Devices } from "@/features/admin/Devices";
 import { MaintenancePanel } from "@/features/admin/MaintenancePanel";
+import { TerminalPanel } from "@/features/operations/TerminalPanel";
+import { VersionPanel } from "@/features/operations/VersionPanel";
 
 const PANELS = {
 	devices: Devices,
+	terminal: TerminalPanel,
+	versions: VersionPanel,
 	assist: AssistPanel,
 	maintenance: MaintenancePanel,
 	audit: AuditPanel,
@@ -22,7 +26,7 @@ export default function Admin() {
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
 			<h1 className="text-xl font-semibold">{t("admin.title")}</h1>
-			<div className="flex">
+			<div className="scrollbar-hidden -mx-4 flex overflow-x-auto px-4 md:mx-0 md:px-0">
 				<TabSwitch
 					label={t("admin.title")}
 					tabs={TABS}

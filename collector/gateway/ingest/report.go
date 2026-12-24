@@ -104,7 +104,7 @@ func (r *Report) bootAt(received time.Time) time.Time {
 
 // values 把记录转为 trapper 取值。未知字段不写入，由面板显示为 —。
 // 心跳按网关收到的时间记录，指标按采样时间记录。
-func (r *Report) values(host string, received time.Time, withDisk bool) []trapper.Value {
+func (r *Report) values(host string, received time.Time, withDisk bool, probe string) []trapper.Value {
 	sampled := received.Add(-time.Duration(r.Age) * time.Second)
 	out := []trapper.Value{{Host: host, Key: "lm.heartbeat", Value: "1", Clock: received.Unix(), NS: received.Nanosecond()}}
 	add := func(key, value string) {
@@ -128,6 +128,12 @@ func (r *Report) values(host string, received time.Time, withDisk bool) []trappe
 	i("lm.net.rx", r.Rx)
 	i("lm.net.tx", r.Tx)
 	i("lm.uptime", r.Uptime)
+	if r.Boot != "" {
+		add("lm.boot", r.Boot)
+	}
+	if probe != "" {
+		add("lm.probe", probe)
+	}
 	if r.Disk != nil && withDisk {
 		f("lm.disk.pct", r.Disk.Pct)
 		i("lm.disk.avail", r.Disk.Avail)

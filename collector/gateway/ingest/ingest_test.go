@@ -95,6 +95,7 @@ type sent struct {
 	key                   []byte
 	at                    time.Time
 	sig                   string
+	probe, probeSig       string
 }
 
 func (e *env) post(m sent) (int, http.Header) {
@@ -125,6 +126,13 @@ func (e *env) post(m sent) (int, http.Header) {
 	r.Header.Set("X-Litemon-Time", when)
 	r.Header.Set("X-Litemon-Nonce", m.nonce)
 	r.Header.Set("X-Litemon-Signature", m.sig)
+	if m.probe != "" {
+		if m.probeSig == "" {
+			m.probeSig = sign(m.key, "litemon-probe-v1", m.id, m.nonce, m.probe)
+		}
+		r.Header.Set("X-Litemon-Probe", m.probe)
+		r.Header.Set("X-Litemon-Probe-Signature", m.probeSig)
+	}
 	w := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(w, r)
 	return w.Code, w.Header()
@@ -160,6 +168,36 @@ func TestAcceptedReportReachesZabbix(t *testing.T) {
 		"lm.net.rx": "82400", "lm.net.tx": "9600", "lm.uptime": "100", "lm.disk.pct": "42.10", "lm.disk.avail": "1024", "lm.disk.state": "0", "lm.disk.mount": "/data"} {
 		if got[k] != want {
 			t.Errorf("%s = %q, want %q", k, got[k], want)
+		}
+	}
+}
+
+// 旧采集器没有版本请求头，照常接受；请求头被改动时只丢弃版本，不丢弃读数。
+func TestProbeVersionIsOptional(t *testing.T) {
+	e := setup(t)
+	const info = "1.2.0 armv5te-soft 2.6.39 armv5tejl"
+	for _, c := range []struct {
+		name string
+		m    sent
+		want string
+	}{
+		{"旧采集器", sent{}, ""},
+		{"新采集器", sent{probe: info}, info},
+		{"签名不符", sent{probe: info, probeSig: strings.Repeat("0", 64)}, ""},
+		{"套用其他请求的签名", sent{probe: info, probeSig: sign(e.keyA, "litemon-probe-v1", "old-01", "00000000000000ff", info)}, ""},
+		{"字段数不符", sent{probe: "1.2.0 armv5te-soft"}, ""},
+		{"含换行等字符", sent{probe: "1.2.0 a b c\"}{"}, ""},
+	} {
+		c.m.body = body(bootA, 100, "")
+		if code, _ := e.post(c.m); code != 200 {
+			t.Fatalf("%s: %d", c.name, code)
+		}
+		got := map[string]string{}
+		for _, v := range e.g.devices["old-01"].pending {
+			got[v.Key] = v.Value
+		}
+		if got["lm.probe"] != c.want || got["lm.boot"] != bootA || got["lm.cpu.pct"] != "11.20" {
+			t.Errorf("%s: %v", c.name, got)
 		}
 	}
 }

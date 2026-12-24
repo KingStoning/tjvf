@@ -11,11 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/KingStoning/tjvf/adapter/internal/atomicfile"
 )
 
 // 接入密钥的权限。都不包含撤销设备、维护期、审计、运维入口和密钥管理。
@@ -126,35 +127,12 @@ func Open(path string, now func() time.Time) (*Store, error) {
 func (s *Store) save() error {
 	raw, err := json.MarshalIndent(s.state, "", "\t")
 	if err == nil {
-		err = WriteFile(s.path, raw, 0o600)
+		err = atomicfile.Write(s.path, raw, 0o600)
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrStorage, err)
 	}
 	return nil
-}
-
-// WriteFile 原子地替换文件内容。
-func WriteFile(path string, raw []byte, mode os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.Write(raw)
-	if err == nil {
-		err = f.Chmod(mode)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), path)
-	}
-	return err
 }
 
 // update 修改状态并保存。保存失败时恢复原状，不留下只存在于内存的授权。

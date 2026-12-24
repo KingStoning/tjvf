@@ -21,6 +21,7 @@ const usage = `用法：
   provision init                      初始化或校正监控中心，可重复执行
   provision device --id ... --name ...  登记一台设备，凭据只输出一次
   provision viewer --name ... --groups 旧固件,VPS  创建只读访客，密码从标准输入读取
+  provision inventory [--compare 文件]  导出升级核对清单，或与升级前的清单比较。只读，由 scripts/upgrade.sh 调用
 `
 
 func main() {
@@ -52,6 +53,7 @@ func run(args []string) error {
 			TemplateDir:   c.String("TEMPLATE_DIR", "/templates"),
 			TokenOut:      c.String("ZABBIX_TOKEN_FILE", ""),
 			AssistOut:     c.Optional("ZABBIX_ASSIST_TOKEN_FILE"),
+			AuditKeyOut:   c.Optional("OPERATIONS_AUDIT_KEY_FILE"),
 		}
 		if c.Optional("AGENT_ENROLL_PSK_FILE") != "" {
 			cfg.EnrollPSK = c.Secret("AGENT_ENROLL_PSK")
@@ -114,8 +116,55 @@ func run(args []string) error {
 		}
 		defer runner.Logout(ctx)
 		return runner.AddViewer(ctx, *name, password, strings.Split(*groups, ","))
+	case "inventory":
+		data := fs.String("data", "/data", "状态文件所在目录")
+		compare := fs.String("compare", "", "升级前的清单，- 表示从标准输入读取")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		return inventory(ctx, runner, super, *data, *compare)
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		return fmt.Errorf("未知子命令 %q", args[0])
 	}
+}
+
+// inventory 把清单写到标准输出，数量写到标准错误。比较时只输出不符之处。
+func inventory(ctx context.Context, runner *provision.Runner, super, data, compare string) error {
+	var before *provision.Inventory
+	if compare != "" {
+		in := os.Stdin
+		if compare != "-" {
+			f, err := os.Open(compare)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			in = f
+		}
+		if err := json.NewDecoder(in).Decode(&before); err != nil {
+			return fmt.Errorf("无法读取升级前的清单: %w", err)
+		}
+	}
+	if err := runner.Login(ctx, super); err != nil {
+		return err
+	}
+	defer runner.Logout(ctx)
+	now, err := runner.Inventory(ctx, data, before)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, now.Summary())
+	if before == nil {
+		return json.NewEncoder(os.Stdout).Encode(now)
+	}
+	problems := provision.Compare(before, now)
+	for _, p := range problems {
+		fmt.Println("不符  " + p)
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("与升级前相比有 %d 处不符，请停止发布并核对", len(problems))
+	}
+	fmt.Println("一致  设备、分组、告警规则、权限、密钥、网关登记与历史抽样均与升级前相同")
+	return nil
 }

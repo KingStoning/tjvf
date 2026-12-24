@@ -53,6 +53,7 @@ export function useAdminAction<Input, Output>(
 			toast.success(t("admin.saved"));
 			void client.invalidateQueries({ queryKey: ["admin"] });
 			void client.invalidateQueries({ queryKey: ["nodes"] });
+			void client.invalidateQueries({ queryKey: ["operations"] });
 		},
 	});
 }

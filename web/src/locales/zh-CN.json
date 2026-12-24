@@ -231,6 +231,8 @@
 		"staleList": "列表刷新失败，显示的是之前的内容：{{reason}}",
 		"tabs": {
 			"devices": "设备",
+			"terminal": "终端",
+			"versions": "版本",
 			"assist": "AI 接入",
 			"maintenance": "维护期",
 			"audit": "审计"
@@ -313,6 +315,16 @@
 						"create": "生成安装命令",
 						"revoke": "撤销安装命令"
 					}
+				},
+				"terminal": {
+					"register": "登记终端服务",
+					"verify": "核验堡垒机资产",
+					"invalidate": "核验失效",
+					"open": "打开终端",
+					"connect": "终端已连接",
+					"close": "主动结束终端",
+					"terminate": "终止终端会话",
+					"end": "终端已结束"
 				}
 			},
 			"results": {
@@ -427,5 +439,155 @@
 		"pageNotFound": "页面不存在",
 		"backToHome": "返回首页"
 	},
-	"errorCode": {}
+	"errorCode": {},
+	"operations": {
+		"probe": {
+			"label": "探针",
+			"unknownVersion": "版本未知",
+			"types": {
+				"collector": "旧机采集器",
+				"agent": "Zabbix Agent",
+				"agent2": "Zabbix Agent 2",
+				"snmpv3": "SNMPv3，设备上没有程序",
+				"reachability": "只检查网络，设备上没有程序",
+				"unknown": "未知"
+			}
+		},
+		"feature": {
+			"problem": "配置有误，功能已停用：{{reason}}",
+			"statuses": {
+				"ok": "已开启",
+				"off": "未开启",
+				"invalid": "配置有误",
+				"unavailable": "堡垒机不可用"
+			}
+		},
+		"terminal": {
+			"title": "终端",
+			"hint": "终端由独立的堡垒机提供。这里登记设备的终端服务，并说明还缺少什么条件。",
+			"off": "终端功能未开启，仍可查看和登记设备的情况。配置方法见管理员手册。",
+			"service": "设备的终端服务",
+			"access": "当前账号",
+			"states": {
+				"ready": "可用",
+				"unverified": "待核验",
+				"unbound": "待绑定",
+				"no_service": "未提供终端服务",
+				"monitor_only": "仅监控",
+				"unknown": "未知"
+			},
+			"stateHints": {
+				"ready": "已绑定堡垒机资产并确认身份",
+				"unverified": "已绑定，还没有确认资产就是这台设备",
+				"unbound": "有 SSH 服务，还没有绑定堡垒机资产",
+				"no_service": "设备上没有 SSH 服务，继续监控",
+				"monitor_only": "没有绑定独立的运维系统",
+				"unknown": "还没有登记这台设备是否提供 SSH"
+			},
+			"accesses": {
+				"allowed": "已授权",
+				"no_grant": "未授权",
+				"grant_expired": "授权已到期"
+			},
+			"of": "终端 · {{name}}",
+			"description": "终端在独立的堡垒机中打开，由堡垒机完成登录、多因素验证与授权。面板不保存设备密码，也不经手终端内容。",
+			"facts": {
+				"entry": "面板入口",
+				"service": "设备服务",
+				"permission": "账号权限",
+				"session": "会话"
+			},
+			"permission": {
+				"granted": "已具备",
+				"missing": "缺少条件",
+				"unknown": "暂时无法确认"
+			},
+			"checks": {
+				"grant": "面板中没有这台设备的有效终端授权。授权写在服务器的 operations.json 中，由负责授权的管理员添加",
+				"user": "堡垒机中没有对应的可用账号",
+				"mfa": "堡垒机账号没有启用多因素验证（MFA）",
+				"permission": "堡垒机没有授权你访问这项资产",
+				"account": "堡垒机允许你直接使用 root 等特权账号。请改为普通账号，需要时使用 sudo"
+			},
+			"issues": {
+				"asset_missing": "堡垒机中的资产已被删除，请重新绑定",
+				"asset_disabled": "堡垒机中的资产已停用",
+				"asset_changed": "资产的地址或端口有变化，请重新核验"
+			},
+			"boundTo": "资产 {{name}}",
+			"methods": {
+				"boot_id": "已比对开机标识",
+				"manual": "人工确认"
+			},
+			"live": "已连接 {{count}} 个",
+			"idle": "没有连接",
+			"ticket": "工单编号（可不填）",
+			"open": "打开终端",
+			"opened": "已在新窗口打开堡垒机。没有打开时，",
+			"openAgain": "点此前往",
+			"recent": "近期会话",
+			"end": "结束",
+			"windows": "（{{count}} 个窗口）",
+			"unconfirmed": "堡垒机暂时不可用，状态未确认",
+			"sessionStates": {
+				"requested": "等待连接",
+				"connected": "已连接",
+				"ended": "已结束"
+			},
+			"reasons": {
+				"closed": "用户退出，或因空闲超时断开",
+				"ended_in_panel": "在面板上结束",
+				"never_connected": "没有连接",
+				"grant_revoked": "授权已撤销",
+				"grant_expired": "授权已到期",
+				"feature_off": "终端功能已关闭",
+				"device_revoked": "设备已撤销",
+				"binding_changed": "资产绑定已变更"
+			},
+			"actions": {
+				"register": "登记",
+				"verify": "核验",
+				"open": "打开"
+			},
+			"services": {
+				"unknown": "还不清楚",
+				"ssh": "有 SSH（OpenSSH）",
+				"dropbear": "有 SSH（Dropbear）",
+				"none": "没有 SSH 服务"
+			},
+			"registerTitle": "登记 {{name}} 的终端服务",
+			"registerHint": "只登记事实，不会授予任何人权限，也不会改动设备。",
+			"assetLater": "终端功能开启后才能选择堡垒机资产，现在可以先登记服务。",
+			"assetSearch": "在堡垒机中查找",
+			"asset": "堡垒机资产",
+			"assetHint": "请自行确认对应关系，面板不会按名称或 IP 自动匹配。",
+			"noAsset": "暂不绑定",
+			"verifyTitle": "确认 {{name}} 的资产",
+			"verifyHint": "确认堡垒机中的“{{asset}}”就是这台设备。",
+			"verifyStep1": "在堡垒机中连接这项资产。",
+			"toBastion": "前往堡垒机",
+			"verifyStep2": "执行以下命令，普通账号即可：",
+			"verifyStep3": "把输出粘贴到这里",
+			"manual": "无法读取时改用人工确认",
+			"note": "确认依据",
+			"noteHint": "例如：现场核对序列号。会写入审计。",
+			"noteHintNoBoot": "这台设备没有上报开机标识，请写明确认依据，例如现场核对序列号。会写入审计。"
+		},
+		"update": {
+			"title": "版本",
+			"hint": "采集程序的版本与升级条件。安装由更新服务完成，面板不向设备下发程序或命令。",
+			"off": "升级功能未开启，仍可查看设备的版本与条件。配置方法见管理员手册。",
+			"condition": "升级条件",
+			"states": {
+				"ready": "可申请升级",
+				"needs_migration": "需首次迁移",
+				"blocked": "暂缓",
+				"not_applicable": "不适用",
+				"unknown": "无法判断"
+			},
+			"reasons": {
+				"no_updater": "设备没有接入更新服务，需由设备管理员完成首次接入"
+			}
+		}
+	}
 }

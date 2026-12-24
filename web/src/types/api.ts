@@ -46,6 +46,9 @@ export interface Node {
 	capabilities: string[];
 	maintenance: boolean;
 	stale: boolean;
+	/** 采集程序的类型与版本。1.2.0 以前的服务没有这两个字段；版本为 null 表示未知。 */
+	probe?: string;
+	probeVersion?: string | null;
 }
 
 export interface NodeDetail extends Node {

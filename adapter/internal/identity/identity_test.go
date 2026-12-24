@@ -665,3 +665,40 @@ func TestOpsAuditTrail(t *testing.T) {
 		}
 	}
 }
+
+// 其他服务执行写操作前的核验，与本服务自己的写操作同样严格。
+func TestConfirmPrincipal(t *testing.T) {
+	e, a := setupAssist(t)
+	const path = "/internal/v1/principal"
+	if code, body := a.do("POST", path, obj{}); code != 200 || body["username"] != "admin" || body["role"] != "admin" || body["keyId"] != nil {
+		t.Fatalf("%d %v", code, body)
+	}
+	for name, edit := range map[string]func(*http.Request){
+		"缺少令牌": func(r *http.Request) { r.Header.Del("X-CSRF-Token") },
+		"跨站":   func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") },
+		"普通表单": func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") },
+	} {
+		if code, _ := a.do("POST", path, obj{}, edit); code != 403 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	if code, _ := (&client{env: e}).do("POST", path, obj{}); code != 401 {
+		t.Errorf("未登录: %d", code)
+	}
+	key := newKey(t, a, []string{"24"}, "read")
+	asKey := func(r *http.Request) { r.Header.Del("Cookie"); r.Header.Set("Authorization", "Bearer "+key) }
+	code, body := a.do("POST", path, obj{}, asKey)
+	if code != 200 || body["role"] != "viewer" || body["keyId"] == nil || fmt.Sprint(body["scopes"]) != "[read]" {
+		t.Errorf("%d %v", code, body)
+	}
+	// 监控中心不可用时，读取可沿用上次结果，写入一律拒绝。
+	e.zbx.down = true
+	for name, edit := range map[string]func(*http.Request){"人员": func(*http.Request) {}, "密钥": asKey} {
+		if code, _ := a.do("GET", path, nil, edit); code != 200 {
+			t.Errorf("%s读取: %d", name, code)
+		}
+		if code, _ := a.do("POST", path, obj{}, edit); code != 503 {
+			t.Errorf("%s写入: %d", name, code)
+		}
+	}
+}

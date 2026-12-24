@@ -9,6 +9,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/socket.h>
+#include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -16,6 +17,13 @@
 #include "sha256.h"
 
 #define TIMEOUT_MS 15000
+
+#ifndef VERSION
+#define VERSION "dev"
+#endif
+#ifndef ABI
+#define ABI "dev" /* 构建目标的名称，由 Makefile 给出 */
+#endif
 
 static uint64_t mono_ms(void)
 {
@@ -277,26 +285,55 @@ int reply_parse(const struct config *c, char *text, const char *nonce, int64_t *
     return atoi(status);
 }
 
+/* 复制一个字段，其他字符换成连字符，保证请求头中没有空格与换行。 */
+static void copy_token(char *out, size_t size, const char *in)
+{
+    static const char allowed[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._+-";
+    size_t i;
+
+    for (i = 0; in[i] && i < size - 1; i++)
+        out[i] = strchr(allowed, in[i]) ? in[i] : '-';
+    if (!i)
+        out[i++] = '-';
+    out[i] = 0;
+}
+
+int report_request(const struct config *c, const struct record *r, uint64_t now_ms, int64_t offset, char *nonce, char *out, size_t size)
+{
+    char body[640], when[24], sig[2 * SHA256_LEN + 1], probe[96], probe_sig[2 * SHA256_LEN + 1], kernel[33], machine[13];
+    struct utsname u = {.release = "", .machine = ""};
+    unsigned char rnd[8];
+    int n;
+
+    if (report_encode(c, r, now_ms, body, sizeof body) < 0)
+        return -1;
+    random_bytes(rnd, sizeof rnd);
+    to_hex(rnd, sizeof rnd, nonce);
+    snprintf(when, sizeof when, "%lld", (long long)time(NULL) + (long long)offset);
+    sign(c, sig, 5, "litemon-report-v1", c->device_id, when, nonce, body);
+    /* 版本与平台放在单独签名的请求头中。旧网关拒绝报文里的未知字段，但会忽略未知请求头。 */
+    uname(&u);
+    copy_token(kernel, sizeof kernel, u.release);
+    copy_token(machine, sizeof machine, u.machine);
+    snprintf(probe, sizeof probe, VERSION " " ABI " %s %s", kernel, machine);
+    sign(c, probe_sig, 4, "litemon-probe-v1", c->device_id, nonce, probe);
+    n = snprintf(out, size,
+                 "POST /v1/report HTTP/1.1\r\nHost: litemon-gateway\r\nContent-Type: application/json\r\n"
+                 "Content-Length: %u\r\nConnection: close\r\nX-Litemon-Device: %s\r\nX-Litemon-Time: %s\r\n"
+                 "X-Litemon-Nonce: %s\r\nX-Litemon-Signature: %s\r\nX-Litemon-Probe: %s\r\nX-Litemon-Probe-Signature: %s\r\n\r\n%s",
+                 (unsigned)strlen(body), c->device_id, when, nonce, sig, probe, probe_sig, body);
+    return n < 0 || (size_t)n >= size ? -1 : n;
+}
+
 enum send_result report_send(const struct config *c, const struct record *r, uint64_t now_ms, int64_t *offset, int *status)
 {
-    char body[640], req[1280], reply[768], nonce[17], when[24], sig[2 * SHA256_LEN + 1];
-    unsigned char rnd[8];
+    char req[1408], reply[768], nonce[17];
     int64_t gateway_time;
     int n, code;
 
     *status = 0;
-    if (report_encode(c, r, now_ms, body, sizeof body) < 0)
-        return SEND_FAILED;
-    random_bytes(rnd, sizeof rnd);
-    to_hex(rnd, sizeof rnd, nonce);
-    snprintf(when, sizeof when, "%lld", (long long)time(NULL) + (long long)*offset);
-    sign(c, sig, 5, "litemon-report-v1", c->device_id, when, nonce, body);
-    n = snprintf(req, sizeof req,
-                 "POST /v1/report HTTP/1.1\r\nHost: litemon-gateway\r\nContent-Type: application/json\r\n"
-                 "Content-Length: %u\r\nConnection: close\r\nX-Litemon-Device: %s\r\nX-Litemon-Time: %s\r\n"
-                 "X-Litemon-Nonce: %s\r\nX-Litemon-Signature: %s\r\n\r\n%s",
-                 (unsigned)strlen(body), c->device_id, when, nonce, sig, body);
-    if (n < 0 || (size_t)n >= sizeof req || exchange(c, req, (size_t)n, reply, sizeof reply) < 0)
+    n = report_request(c, r, now_ms, *offset, nonce, req, sizeof req);
+    if (n < 0 || exchange(c, req, (size_t)n, reply, sizeof reply) < 0)
         return SEND_FAILED;
     code = reply_parse(c, reply, nonce, &gateway_time);
     if (code < 0) {

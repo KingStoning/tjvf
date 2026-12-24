@@ -1,6 +1,6 @@
 // 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LONG_NAME } from "../../../tests/fixtures/api.mjs";
 import { renderApp, VIEWER } from "./app";
 
@@ -345,5 +345,140 @@ describe("管理", () => {
 			}),
 		);
 		expect(await screen.findByText("已结束")).toBeVisible();
+	});
+});
+
+describe("终端与版本", () => {
+	const row = (name: string) =>
+		screen.getAllByText(name)[0].closest("tr") as HTMLElement;
+
+	it("升级面板后，没有登记的旧设备显示未知与需首次迁移", async () => {
+		const { user } = renderApp("/admin");
+		await user.click(await screen.findByRole("button", { name: "终端" }));
+		expect(await screen.findByText(/终端功能未开启/)).toBeVisible();
+		expect(row("采集终端 001")).toHaveTextContent("可用");
+		expect(row("采集终端 002")).toHaveTextContent("待核验");
+		expect(row("采集终端 003")).toHaveTextContent("待绑定");
+		expect(row("采集终端 004")).toHaveTextContent("未提供终端服务");
+		expect(row("采集终端 006")).toHaveTextContent("还没有登记");
+		expect(row("采集终端 019")).toHaveTextContent("仅监控");
+		await user.click(screen.getByRole("button", { name: "版本" }));
+		expect(row("采集终端 002")).toHaveTextContent("旧机采集器 · 版本未知");
+		expect(row("采集终端 002")).toHaveTextContent("需首次迁移");
+		expect(row("云主机 010")).toHaveTextContent("Zabbix Agent · 7.0.33");
+		expect(row("采集终端 019")).toHaveTextContent("不适用");
+	});
+
+	it("终端未开启时，管理员仍能看到缺少什么", async () => {
+		const { user } = renderApp("/server/dev-0002");
+		await user.click(await screen.findByRole("button", { name: "终端" }));
+		const dialog = await screen.findByRole("dialog");
+		expect(await within(dialog).findByText("未开启")).toBeVisible();
+		expect(dialog).toHaveTextContent("还没有确认资产就是这台设备");
+		expect(
+			within(dialog).queryByRole("button", { name: /打开终端/ }),
+		).toBeNull();
+	});
+
+	it("已绑定的设备从列表打开终端，并能主动结束", async () => {
+		const tab = { opener: {}, location: { replace: vi.fn() }, close: vi.fn() };
+		const open = vi.spyOn(window, "open").mockReturnValue(tab as never);
+		const { user, requests } = renderApp("/", { scenario: "operations" });
+		const quick = await screen.findByRole("button", {
+			name: "终端 · 采集终端 001",
+		});
+		// 只有条件齐全的设备才有快捷入口，且按钮不嵌套在卡片链接中。
+		expect(screen.getAllByRole("button", { name: /^终端 · / })).toHaveLength(1);
+		expect(quick.closest("a")).toBeNull();
+		await user.click(quick);
+		await user.type(await screen.findByLabelText(/工单编号/), "OPS-1");
+		await user.click(screen.getByRole("button", { name: "打开终端" }));
+		await waitFor(() =>
+			expect(tab.location.replace).toHaveBeenCalledWith(
+				"https://bastion.example.com/luna/connect?login_to=asset-1",
+			),
+		);
+		expect(open).toHaveBeenCalledWith("about:blank", "_blank");
+		expect(tab.opener).toBeNull();
+		expect(await screen.findByText("已连接 1 个")).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "结束" }));
+		expect(await screen.findByText("在面板上结束")).toBeVisible();
+		expect(
+			requests.some(
+				({ method, path }) => method === "POST" && /end$/.test(path),
+			),
+		).toBe(true);
+		// 浏览器中不留下任何终端相关的内容。
+		expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toMatch(
+			/bastion|asset|OPS-1/,
+		);
+		open.mockRestore();
+	});
+
+	it("打开失败时关闭预开的窗口并说明原因", async () => {
+		const tab = { opener: {}, location: { replace: vi.fn() }, close: vi.fn() };
+		const open = vi.spyOn(window, "open").mockReturnValue(tab as never);
+		const { user, network } = renderApp("/server/dev-0001", {
+			scenario: "operations",
+		});
+		await user.click(await screen.findByRole("button", { name: "终端" }));
+		const submit = await screen.findByRole("button", { name: "打开终端" });
+		network.down = true;
+		await user.click(submit);
+		expect(await screen.findByText(/无法连接监控服务/)).toBeVisible();
+		expect(tab.close).toHaveBeenCalled();
+		expect(tab.location.replace).not.toHaveBeenCalled();
+		open.mockRestore();
+	});
+
+	it("登记、绑定与核验", async () => {
+		const { user } = renderApp("/admin", { scenario: "operations" });
+		await user.click(await screen.findByRole("button", { name: "终端" }));
+		await user.click(
+			await screen.findByRole("button", { name: "登记采集终端 006" }),
+		);
+		await user.selectOptions(
+			screen.getByLabelText("设备的终端服务"),
+			"dropbear",
+		);
+		await user.selectOptions(
+			await screen.findByLabelText(/^堡垒机资产/),
+			await screen.findByRole("option", { name: "asset-9（Linux）" }),
+		);
+		await user.click(screen.getByRole("button", { name: "保存" }));
+		await waitFor(() =>
+			expect(row("采集终端 006")).toHaveTextContent("待核验"),
+		);
+		await user.click(screen.getByRole("button", { name: "核验采集终端 006" }));
+		expect(
+			await screen.findByText("cat /proc/sys/kernel/random/boot_id"),
+		).toBeVisible();
+		const output = screen.getByLabelText("把输出粘贴到这里");
+		await user.type(output, "ffff");
+		await user.click(screen.getByRole("button", { name: "核验" }));
+		expect(await screen.findByText(/开机标识不一致/)).toBeVisible();
+		await user.clear(output);
+		await user.type(output, "0123");
+		await user.click(screen.getByRole("button", { name: "核验" }));
+		await waitFor(() =>
+			expect(row("采集终端 006")).toHaveTextContent("已比对开机标识"),
+		);
+	});
+
+	it("运维服务停止时只影响这两页", async () => {
+		const { user } = renderApp("/admin", { scenario: "operations-down" });
+		await user.click(await screen.findByRole("button", { name: "终端" }));
+		expect(await screen.findByText(/监控不受影响/)).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "设备" }));
+		expect((await screen.findAllByText("采集终端 001"))[0]).toBeVisible();
+	});
+
+	it("访客不请求设备能力", async () => {
+		const { requests } = renderApp("/server/dev-0001", { signedIn: VIEWER });
+		expect(await screen.findByText("旧机采集器 · 1.2.0")).toBeVisible();
+		expect(screen.queryByRole("button", { name: "终端" })).toBeNull();
+		expect(requests.some(({ path }) => path.includes("operations"))).toBe(
+			false,
+		);
 	});
 });

@@ -238,6 +238,8 @@
 		"staleList": "Refresh failed, showing earlier content: {{reason}}",
 		"tabs": {
 			"devices": "Devices",
+			"terminal": "Terminal",
+			"versions": "Versions",
 			"assist": "AI access",
 			"maintenance": "Maintenance",
 			"audit": "Audit"
@@ -320,6 +322,16 @@
 						"create": "Create install command",
 						"revoke": "Revoke install command"
 					}
+				},
+				"terminal": {
+					"register": "Record terminal service",
+					"verify": "Verify bastion asset",
+					"invalidate": "Verification withdrawn",
+					"open": "Open terminal",
+					"connect": "Terminal connected",
+					"close": "End terminal",
+					"terminate": "Terminate terminal session",
+					"end": "Terminal ended"
 				}
 			},
 			"results": {
@@ -445,5 +457,155 @@
 		"ops_unavailable": "The operations link is not configured correctly",
 		"forbidden": "The request was refused",
 		"not_found": "Not found, or you do not have access"
+	},
+	"operations": {
+		"probe": {
+			"label": "Probe",
+			"unknownVersion": "version unknown",
+			"types": {
+				"collector": "Legacy collector",
+				"agent": "Zabbix agent",
+				"agent2": "Zabbix agent 2",
+				"snmpv3": "SNMPv3, nothing installed",
+				"reachability": "Reachability only, nothing installed",
+				"unknown": "Unknown"
+			}
+		},
+		"feature": {
+			"problem": "Disabled by a configuration error: {{reason}}",
+			"statuses": {
+				"ok": "On",
+				"off": "Off",
+				"invalid": "Misconfigured",
+				"unavailable": "Bastion unavailable"
+			}
+		},
+		"terminal": {
+			"title": "Terminal",
+			"hint": "Terminals are provided by a separate bastion host. This page records each device's service and what is still missing.",
+			"off": "Terminals are turned off. You can still review and register devices. See the administrator guide.",
+			"service": "Service on the device",
+			"access": "Your account",
+			"states": {
+				"ready": "Available",
+				"unverified": "To be verified",
+				"unbound": "To be bound",
+				"no_service": "No terminal service",
+				"monitor_only": "Monitoring only",
+				"unknown": "Unknown"
+			},
+			"stateHints": {
+				"ready": "Bound to a bastion asset and verified",
+				"unverified": "Bound, but not yet confirmed to be this device",
+				"unbound": "Has SSH, not bound to a bastion asset yet",
+				"no_service": "No SSH on this device, monitoring continues",
+				"monitor_only": "Not bound to a separate operations system",
+				"unknown": "Whether this device offers SSH has not been recorded"
+			},
+			"accesses": {
+				"allowed": "Authorized",
+				"no_grant": "Not authorized",
+				"grant_expired": "Authorization expired"
+			},
+			"of": "Terminal · {{name}}",
+			"description": "The terminal opens in a separate bastion host, which handles sign-in, multi-factor authentication and authorization. The panel stores no device passwords and never sees terminal content.",
+			"facts": {
+				"entry": "Panel entry",
+				"service": "Device",
+				"permission": "Permission",
+				"session": "Session"
+			},
+			"permission": {
+				"granted": "Granted",
+				"missing": "Something is missing",
+				"unknown": "Cannot confirm right now"
+			},
+			"checks": {
+				"grant": "The panel has no valid terminal grant for this device. Grants are added to operations.json on the server by the administrator in charge",
+				"user": "The bastion has no matching active account",
+				"mfa": "Multi-factor authentication is not enabled for the bastion account",
+				"permission": "The bastion has not authorized you for this asset",
+				"account": "The bastion lets you sign in directly as root or another privileged account. Use a normal account with sudo instead"
+			},
+			"issues": {
+				"asset_missing": "The bastion asset was deleted, bind it again",
+				"asset_disabled": "The bastion asset is disabled",
+				"asset_changed": "The asset's address or port changed, verify it again"
+			},
+			"boundTo": "Asset {{name}}",
+			"methods": {
+				"boot_id": "boot ID matched",
+				"manual": "confirmed manually"
+			},
+			"live": "{{count}} connected",
+			"idle": "Not connected",
+			"ticket": "Ticket number (optional)",
+			"open": "Open terminal",
+			"opened": "The bastion was opened in a new window. If not,",
+			"openAgain": "open it here",
+			"recent": "Recent sessions",
+			"end": "End",
+			"windows": " ({{count}} windows)",
+			"unconfirmed": "The bastion is unavailable, state not confirmed",
+			"sessionStates": {
+				"requested": "waiting to connect",
+				"connected": "connected",
+				"ended": "ended"
+			},
+			"reasons": {
+				"closed": "Closed by the user or by idle timeout",
+				"ended_in_panel": "Ended in the panel",
+				"never_connected": "Never connected",
+				"grant_revoked": "Grant revoked",
+				"grant_expired": "Grant expired",
+				"feature_off": "Terminals were turned off",
+				"device_revoked": "Device revoked",
+				"binding_changed": "Asset binding changed"
+			},
+			"actions": {
+				"register": "Record",
+				"verify": "Verify",
+				"open": "Open"
+			},
+			"services": {
+				"unknown": "Not sure yet",
+				"ssh": "SSH (OpenSSH)",
+				"dropbear": "SSH (Dropbear)",
+				"none": "No SSH service"
+			},
+			"registerTitle": "Terminal service of {{name}}",
+			"registerHint": "This only records facts. It grants nothing and does not touch the device.",
+			"assetLater": "Bastion assets can be chosen once terminals are turned on. You can record the service now.",
+			"assetSearch": "Search the bastion",
+			"asset": "Bastion asset",
+			"assetHint": "Confirm the match yourself. The panel never matches by name or IP.",
+			"noAsset": "Do not bind yet",
+			"verifyTitle": "Verify the asset of {{name}}",
+			"verifyHint": "Confirm that “{{asset}}” in the bastion is this device.",
+			"verifyStep1": "Connect to the asset in the bastion.",
+			"toBastion": "Go to the bastion",
+			"verifyStep2": "Run this command, a normal account is enough:",
+			"verifyStep3": "Paste the output here",
+			"manual": "Confirm manually if it cannot be read",
+			"note": "Evidence",
+			"noteHint": "For example: serial number checked on site. Recorded in the audit log.",
+			"noteHintNoBoot": "This device does not report a boot ID. Describe your evidence, such as a serial number checked on site. Recorded in the audit log."
+		},
+		"update": {
+			"title": "Versions",
+			"hint": "Probe versions and upgrade conditions. The update service performs installations; the panel never sends programs or commands to devices.",
+			"off": "Upgrades are turned off. You can still review versions and conditions. See the administrator guide.",
+			"condition": "Upgrade condition",
+			"states": {
+				"ready": "Ready to request",
+				"needs_migration": "First migration needed",
+				"blocked": "On hold",
+				"not_applicable": "Not applicable",
+				"unknown": "Cannot tell"
+			},
+			"reasons": {
+				"no_updater": "Not connected to an update service; a device administrator must complete the first migration"
+			}
+		}
 	}
 }

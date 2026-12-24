@@ -2,7 +2,7 @@
 """检查模板导出是否满足约定，不依赖第三方库。
 
 用法：python3 templates/check.py
-约定：UUID 不重复；历史保留 7 天、趋势 90 天；面板依赖的指标标签齐全；
+约定：UUID 不重复；历史保留 7 天、趋势 90 天；面板依赖的指标标签齐全；读取文件内容的监控项仅限开机标识；
 不出现远程命令、外部脚本等可执行类型的监控项；宏中没有默认凭据。
 """
 import pathlib
@@ -13,8 +13,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 VERSION = "7.0"
 # 适配层按 metric 标签识别指标，名称见 adapter/internal/node。
 REQUIRED = {
-    "legacy-collector.yaml": {"heartbeat", "last_report", "cpu_pct", "mem_pct", "mem_estimated", "disk_pct", "disk_avail", "disk_state", "disk_mount", "net_rx", "net_tx", "uptime"},
-    "linux-agent.yaml": {"heartbeat", "last_report", "cpu_pct", "mem_pct", "disk_pct", "disk_avail", "disk_state", "disk_mount", "net_rx", "net_tx", "uptime"},
+    "legacy-collector.yaml": {"heartbeat", "last_report", "cpu_pct", "mem_pct", "mem_estimated", "disk_pct", "disk_avail", "disk_state", "disk_mount", "net_rx", "net_tx", "uptime",
+                              "boot_id", "probe"},
+    "linux-agent.yaml": {"heartbeat", "last_report", "cpu_pct", "mem_pct", "disk_pct", "disk_avail", "disk_state", "disk_mount", "net_rx", "net_tx", "uptime",
+                         "boot_id", "probe_version", "probe_variant", "probe_os", "probe_arch"},
     "snmpv3.yaml": {"heartbeat", "last_report", "cpu_pct", "mem_pct", "mem_estimated", "disk_pct", "disk_avail", "disk_state", "disk_mount", "net_rx", "net_tx", "uptime"},
     "reachability.yaml": {"reachable"},
     "gateway.yaml": {"heartbeat"},
@@ -61,6 +63,8 @@ def main():
                 metrics.add(metric[1])
             if field(b, "type") in FORBIDDEN_TYPES or (key or "").startswith("system.run"):
                 bad(f"{key} 使用了可执行类型")
+            if (key or "").startswith("vfs.file.contents") and key != "vfs.file.contents[/proc/sys/kernel/random/boot_id]":
+                bad(f"{key} 读取了文件内容")
             if metric and (metric[1].endswith("_pct") or metric[1].startswith("net_")):
                 if field(b, "history") != "7d" or field(b, "trends") != "90d":
                     bad(f"{key} 的保留期应为 7d / 90d")

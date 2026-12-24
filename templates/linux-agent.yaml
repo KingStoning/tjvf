@@ -9,7 +9,7 @@ zabbix_export:
       name: '轻量监控 Linux Agent'
       description: |
         官方 Zabbix Agent 7.0 主动模式。只使用内置只读键，不使用 system.run。
-        模板版本：1.0.0
+        模板版本：1.1.0
       groups:
         - name: 轻量监控
       items:
@@ -37,6 +37,36 @@ zabbix_export:
                   value: device_lost
                 - tag: node
                   value: '{HOST.HOST}'
+        - uuid: 6385c53eea6244dabb8f6c6302201145
+          name: Agent 类型
+          type: ZABBIX_ACTIVE
+          key: agent.variant
+          delay: 1h
+          history: 7d
+          value_type: CHAR
+          trends: '0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: probe_variant
+        - uuid: a27a53b2b5264bddaad48a1bbe6429ca
+          name: Agent 版本
+          type: ZABBIX_ACTIVE
+          key: agent.version
+          delay: 10m
+          history: 7d
+          value_type: CHAR
+          trends: '0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: probe_version
         - uuid: c6dfc4ca1e574c3b852db44eccc7a765
           name: 'CPU 使用率'
           type: CALCULATED
@@ -229,6 +259,36 @@ zabbix_export:
           value_type: FLOAT
           trends: '0'
           units: '%'
+        - uuid: 7406ab092f7c47139d41e9813f0c1c72
+          name: 处理器架构
+          type: ZABBIX_ACTIVE
+          key: system.sw.arch
+          delay: 1h
+          history: 7d
+          value_type: CHAR
+          trends: '0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: probe_arch
+        - uuid: 2567b34155bf474d9bcef07a8078a70d
+          name: 操作系统
+          type: ZABBIX_ACTIVE
+          key: 'system.sw.os[name]'
+          delay: 1h
+          history: 7d
+          value_type: CHAR
+          trends: '0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: probe_os
         - uuid: 11031c85c55a4dd2a481dc1015b9b594
           name: 运行时间
           type: ZABBIX_ACTIVE
@@ -240,6 +300,21 @@ zabbix_export:
           tags:
             - tag: metric
               value: uptime
+        - uuid: 90b87ace423a4fe9ad143810578d5c44
+          name: 开机标识
+          type: ZABBIX_ACTIVE
+          key: 'vfs.file.contents[/proc/sys/kernel/random/boot_id]'
+          delay: 5m
+          history: 7d
+          value_type: CHAR
+          trends: '0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: boot_id
         - uuid: 8cf1414646ea4005b695f1e66c2a612e
           name: 文件系统（原始）
           type: ZABBIX_ACTIVE

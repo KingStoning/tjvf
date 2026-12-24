@@ -18,13 +18,23 @@ COPY --from=build /out/identity /identity
 COPY --from=build --chown=65532:65532 /out/data /var/lib/audit
 COPY --from=build --chown=65532:65532 /out/data /var/lib/assist
 COPY --from=build --chown=65532:65532 /out/data /var/lib/enrolled
+COPY --from=build --chown=65532:65532 /out/data /var/lib/operations
 USER 65532:65532
 ENTRYPOINT ["/identity"]
+
+FROM scratch AS operations
+COPY --from=build /out/operations /operations
+# 访问堡垒机与更新服务时使用系统的 CA 证书。
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build --chown=65532:65532 /out/data /var/lib/operations
+USER 65532:65532
+ENTRYPOINT ["/operations"]
 
 FROM scratch AS provision
 COPY --from=build /out/provision /provision
 COPY templates/*.yaml /templates/
 COPY --from=build --chown=65532:65532 /out/data /run/token
 COPY --from=build --chown=65532:65532 /out/data /run/assist-token
+COPY --from=build --chown=65532:65532 /out/data /run/operations-key
 USER 65532:65532
 ENTRYPOINT ["/provision"]

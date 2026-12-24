@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -141,6 +142,29 @@ func (l *Log) Append(rec Record) (Record, error) {
 	return rec, nil
 }
 
+// ErrUnavailable 表示审计无法写入，操作没有执行。
+var ErrUnavailable = errors.New("audit unavailable")
+
+// Perform 先写入操作意图再执行，最后写入结果。审计不可用时操作不会发生。返回审计编号。
+func (l *Log) Perform(rec Record, action func() error) (string, error) {
+	if rec.AuditID == "" {
+		rec.AuditID = NewID()
+	}
+	rec.Result = "requested"
+	if _, err := l.Append(rec); err != nil {
+		return "", ErrUnavailable
+	}
+	err := action()
+	rec.Result = "success"
+	if err != nil {
+		rec.Result = "failed"
+	}
+	if _, err := l.Append(rec); err != nil {
+		slog.Error("审计写入失败", "event", rec.Event, "error", err)
+	}
+	return rec.AuditID, err
+}
+
 func (l *Log) rotate() error {
 	name := fmt.Sprintf("audit-%012d.jsonl", l.seq)
 	l.file.Close()
@@ -179,6 +203,22 @@ func (l *Log) files() ([]string, error) {
 func (l *Log) Recent(limit int) ([]Record, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.recent(limit)
+}
+
+// ReadRecent 读取其他服务写入的日志，只读，不核验签名。目录不存在时返回空。
+// 对方可能正在写入最后一行，读到半行时稍后再读一次。
+func ReadRecent(dir string, limit int) ([]Record, error) {
+	l := &Log{dir: dir}
+	out, err := l.recent(limit)
+	if err != nil {
+		time.Sleep(20 * time.Millisecond)
+		out, err = l.recent(limit)
+	}
+	return out, err
+}
+
+func (l *Log) recent(limit int) ([]Record, error) {
 	files, err := l.files()
 	if err != nil {
 		return nil, err

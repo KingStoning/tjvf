@@ -3,6 +3,10 @@ import { useTranslation } from "react-i18next";
 import ServerCard from "@/components/ServerCard";
 import ServerCardInline from "@/components/ServerCardInline";
 import { Button } from "@/components/ui/button";
+import {
+	useTerminalNodes,
+	WithTerminal,
+} from "@/features/operations/TerminalEntry";
 import type { Node } from "@/types/api";
 import { EmptyState } from "./server-states";
 
@@ -18,6 +22,7 @@ export function ServerList({
 	onClearFilters: () => void;
 }) {
 	const { t } = useTranslation();
+	const terminals = useTerminalNodes();
 	if (nodes.length === 0) {
 		return (
 			<EmptyState
@@ -43,13 +48,25 @@ export function ServerList({
 			{inline ? (
 				<section className="scrollbar-hidden mt-6 flex flex-col gap-2 overflow-x-scroll p-px server-inline-list">
 					{nodes.map((node) => (
-						<ServerCardInline key={node.id} now={now} node={node} />
+						<WithTerminal
+							key={node.id}
+							node={node}
+							available={terminals.has(node.id)}
+						>
+							<ServerCardInline now={now} node={node} />
+						</WithTerminal>
 					))}
 				</section>
 			) : (
 				<section className="mt-6 grid grid-cols-1 gap-2 md:grid-cols-2 server-card-list">
 					{nodes.map((node) => (
-						<ServerCard key={node.id} now={now} node={node} />
+						<WithTerminal
+							key={node.id}
+							node={node}
+							available={terminals.has(node.id)}
+						>
+							<ServerCard now={now} node={node} />
+						</WithTerminal>
 					))}
 				</section>
 			)}

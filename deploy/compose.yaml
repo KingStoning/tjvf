@@ -104,10 +104,12 @@ services:
       GATEWAYS: ${GATEWAYS:-}
       ZABBIX_TOKEN_FILE: /run/token/adapter
       ZABBIX_ASSIST_TOKEN_FILE: /run/assist-token/assist
+      OPERATIONS_AUDIT_KEY_FILE: /run/operations-key/audit
     secrets: [zabbix_admin_password, panel_admin_password, agent_enroll_psk]
     volumes:
       - token:/run/token
       - assist-token:/run/assist-token
+      - operations-key:/run/operations-key
     depends_on:
       zabbix-web: { condition: service_healthy }
     networks: [backend]
@@ -139,12 +141,14 @@ services:
       LOCAL_GATEWAY_ADDR: ${LOCAL_GATEWAY_ADDR:-}
       LOCAL_GATEWAY_PUBLIC: ${LOCAL_GATEWAY_PUBLIC:-no}
       ENROLLED_REGISTRY_FILE: /var/lib/enrolled/registry.json
+      OPERATIONS_AUDIT_DIR: /var/lib/operations/audit
     secrets: [session_key]
     volumes:
       - audit:/var/lib/audit
       - assist:/var/lib/assist
       - enrolled:/var/lib/enrolled
       - assist-token:/run/assist-token:ro
+      - operations:/var/lib/operations:ro
       # 挂载目录而不是单个文件，编辑后无需重启即可生效。
       - ./config:/etc/litemon:ro
     depends_on:
@@ -175,6 +179,37 @@ services:
     mem_limit: 192m
     healthcheck:
       test: [CMD, /adapter, healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # 设备能力、终端入口与升级任务。停掉它只影响这些功能，监控与登录照常。
+  # 只有它能访问外网，用来连接堡垒机与更新服务；它只持有只读的监控令牌。
+  operations:
+    <<: *service
+    image: litemon/operations:${LITEMON_VERSION}
+    build: { context: .., dockerfile: adapter/Dockerfile, target: operations }
+    environment:
+      ZABBIX_API_URL: http://zabbix-web:8080/api_jsonrpc.php
+      ZABBIX_TOKEN_FILE: /run/token/adapter
+      IDENTITY_URL: http://identity:8081
+      DISPLAY_GROUPS: ${DISPLAY_GROUPS:-旧固件,新固件,VPS}
+      STATE_DIR: /var/lib/operations
+      AUDIT_KEY_FILE: /run/operations-key/audit
+      CONFIG_DIR: /etc/litemon
+      CREDENTIALS_DIR: /run/operations
+    volumes:
+      - operations:/var/lib/operations
+      - operations-key:/run/operations-key:ro
+      - token:/run/token:ro
+      - ./config:/etc/litemon:ro
+      - ./secrets/operations:/run/operations:ro
+    depends_on:
+      provision: { condition: service_completed_successfully }
+    networks: [backend, app, integrations]
+    mem_limit: 128m
+    healthcheck:
+      test: [CMD, /operations, healthcheck]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -218,6 +253,7 @@ services:
       - audit:/data/audit:ro
       - assist:/data/assist:ro
       - enrolled:/data/enrolled:ro
+      - operations:/data/operations:ro
       - ./images.lock:/data/deploy/images.lock:ro
       - ./compose.yaml:/data/deploy/compose.yaml:ro
       - ./config:/data/deploy/config:ro
@@ -261,6 +297,7 @@ networks:
   manage: {}
   collect: {}
   public: {}
+  integrations: {}
 
 volumes:
   # 恢复演练与回退通过切换卷名完成，故障卷保留备查。
@@ -270,6 +307,8 @@ volumes:
   assist-token: { name: litemon-assist-token }
   assist: { name: litemon-assist }
   enrolled: { name: litemon-enrolled }
+  operations: { name: litemon-operations }
+  operations-key: { name: litemon-operations-key }
 
 secrets:
   postgres_password: { file: ./secrets/postgres_password }

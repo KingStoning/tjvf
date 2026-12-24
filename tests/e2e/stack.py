@@ -1,6 +1,6 @@
 """访问 Compose 部署的公共工具。只使用标准库，全部请求都经过正式入口。
 
-环境变量：PANEL_URL（默认读取 deploy/.env 的端口）、ZABBIX_URL、TRAPPER。
+环境变量：LITEMON_DEPLOY（部署目录，默认为本仓库的 deploy）、PANEL_URL（默认读取 .env 的端口）、ZABBIX_URL、TRAPPER。
 仅用于预发布环境：脚本会登记和撤销设备，并且不校验自签名证书。
 """
 import http.client
@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-DEPLOY = ROOT / "deploy"
+DEPLOY = pathlib.Path(os.environ.get("LITEMON_DEPLOY", ROOT / "deploy"))
 ENV = dict(line.split("=", 1) for line in (DEPLOY / ".env").read_text().splitlines() if "=" in line and line[0] != "#")
 PANEL = urllib.parse.urlsplit(os.environ.get("PANEL_URL", f"https://127.0.0.1:{ENV['EDGE_PORT']}"))
 ZABBIX = os.environ.get("ZABBIX_URL", f"http://127.0.0.1:{ENV['MANAGE_PORT']}/api_jsonrpc.php")
@@ -87,7 +87,7 @@ class Client:
         if resp.getheader("Set-Cookie"):
             self.set_cookie = resp.getheader("Set-Cookie")
             self.cookie = self.set_cookie.split(";")[0]
-        return resp.status, json.loads(raw) if raw else None
+        return resp.status, json.loads(raw) if raw and "json" in resp.getheader("Content-Type", "") else None
 
     def get(self, path, **kw):
         return self.request("GET", path, **kw)

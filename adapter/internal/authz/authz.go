@@ -29,6 +29,9 @@ type Principal struct {
 	Nodes map[string]bool `json:"nodes"`
 	// Unverified 表示身份服务暂时联系不上 Zabbix，权限沿用故障前最近一次核验的结果。
 	Unverified bool `json:"unverified"`
+	// KeyID 与 Scopes 只在使用 AI 接入密钥时非空。密钥没有管理员角色，能做什么只看 Scopes。
+	KeyID  string   `json:"keyId,omitempty"`
+	Scopes []string `json:"scopes,omitempty"`
 }
 
 // Visible 返回设备中调用者有权查看的分组；为空表示无权查看该设备。
