@@ -1,0 +1,881 @@
+{
+ "time": "2026-12-24T14:39:57Z",
+ "commit": "1b0b54036c26e1e4a6a8285da78c94510eba1d4a",
+ "artifact": {
+  "arch": "armv5te-soft",
+  "sha256": "6ab0e75f72c4c0e481a09a5e07b41bc5dbfaaa03e710005acb7d9073913c8bd9"
+ },
+ "installer_sha256": "972b81363e0d68b6cb8ea6532b9ea3ec3c74591cb8cea3397087d5ba6b52a051",
+ "specified": {
+  "board": "versatilepb",
+  "cpu": "arm926",
+  "ram_mib": 256
+ },
+ "results": [
+  {
+   "case": "q-2639-1184-full",
+   "test": "full",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.19,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1184-missing",
+   "test": "missing",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.44,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1184-network",
+   "test": "network",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.33,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1184-readonly",
+   "test": "readonly",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.19,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1184-reboot",
+   "test": "reboot",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.22,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1184-firmware-initd",
+   "test": "firmware-initd",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.2,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1184-firmware-readonly",
+   "test": "firmware-readonly",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.17,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1184-firmware-runlevel",
+   "test": "firmware-runlevel",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.23,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1184-firmware-openwrt",
+   "test": "firmware-openwrt",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.2,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1184-firmware-rclocal",
+   "test": "firmware-rclocal",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.2,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1184-firmware-inittab",
+   "test": "firmware-inittab",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.27,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1184-firmware-rcs",
+   "test": "firmware-rcs",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.23,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-full",
+   "test": "full",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.17,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-missing",
+   "test": "missing",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.23,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-network",
+   "test": "network",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.27,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-readonly",
+   "test": "readonly",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.27,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-reboot",
+   "test": "reboot",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.35,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-firmware-initd",
+   "test": "firmware-initd",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.27,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-firmware-readonly",
+   "test": "firmware-readonly",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.24,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-firmware-runlevel",
+   "test": "firmware-runlevel",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.43,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-firmware-openwrt",
+   "test": "firmware-openwrt",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.52,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-firmware-rclocal",
+   "test": "firmware-rclocal",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.23,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-firmware-inittab",
+   "test": "firmware-inittab",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.6,
+   "problems": []
+  },
+  {
+   "case": "q-2639-1185-firmware-rcs",
+   "test": "firmware-rcs",
+   "specified": {
+    "kernel": "2.6.39",
+    "busybox": "1.18.5"
+   },
+   "observed": {
+    "kernel": "2.6.39-2-versatile",
+    "busybox": "1.18.5",
+    "machine": "armv5tejl",
+    "mem_kb": "255800"
+   },
+   "result": "pass",
+   "peak_rss_kib": 80,
+   "peak_cpu_pct": 0.43,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-full",
+   "test": "full",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.3,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-missing",
+   "test": "missing",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.27,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-network",
+   "test": "network",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.31,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-readonly",
+   "test": "readonly",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.22,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-reboot",
+   "test": "reboot",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.35,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-firmware-initd",
+   "test": "firmware-initd",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.4,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-firmware-readonly",
+   "test": "firmware-readonly",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.33,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-firmware-runlevel",
+   "test": "firmware-runlevel",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.3,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-firmware-openwrt",
+   "test": "firmware-openwrt",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.37,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-firmware-rclocal",
+   "test": "firmware-rclocal",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.3,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-firmware-inittab",
+   "test": "firmware-inittab",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.33,
+   "problems": []
+  },
+  {
+   "case": "q-410-1184-firmware-rcs",
+   "test": "firmware-rcs",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.18.4"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.18.4",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.27,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-full",
+   "test": "full",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.22,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-missing",
+   "test": "missing",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.23,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-network",
+   "test": "network",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.35,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-readonly",
+   "test": "readonly",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.26,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-reboot",
+   "test": "reboot",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.5,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-firmware-initd",
+   "test": "firmware-initd",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.47,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-firmware-readonly",
+   "test": "firmware-readonly",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.27,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-firmware-runlevel",
+   "test": "firmware-runlevel",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.3,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-firmware-openwrt",
+   "test": "firmware-openwrt",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.3,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-firmware-rclocal",
+   "test": "firmware-rclocal",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.47,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-firmware-inittab",
+   "test": "firmware-inittab",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.34,
+   "problems": []
+  },
+  {
+   "case": "q-410-1242-firmware-rcs",
+   "test": "firmware-rcs",
+   "specified": {
+    "kernel": "4.1.0",
+    "busybox": "1.24.2"
+   },
+   "observed": {
+    "kernel": "4.1.0-2-versatile",
+    "busybox": "1.24.2",
+    "machine": "armv5tejl",
+    "mem_kb": "253132"
+   },
+   "result": "pass",
+   "peak_rss_kib": 76,
+   "peak_cpu_pct": 0.31,
+   "problems": []
+  }
+ ],
+ "not_run": []
+}

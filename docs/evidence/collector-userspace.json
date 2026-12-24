@@ -1,0 +1,396 @@
+{
+ "kind": "userspace",
+ "time": "2026-12-24T14:48:07Z",
+ "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+ "qemu": "qemu-arm version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+ "installer_sha256": "972b81363e0d68b6cb8ea6532b9ea3ec3c74591cb8cea3397087d5ba6b52a051",
+ "results": [
+  {
+   "case": "armv5te-soft-arm926",
+   "test": "user-emulation",
+   "arch": "armv5te-soft",
+   "specified": {
+    "cpu": "ARMv5TE",
+    "qemu_cpu": "arm926",
+    "abi": "armv5te-soft"
+   },
+   "observed": {
+    "userspace_bits": 32,
+    "endian": "little",
+    "machine": "arm",
+    "float_abi": "soft",
+    "kernel": "6.18.44-fc-v5705",
+    "version": "1.1.0",
+    "metrics": [
+     "cpu",
+     "mem",
+     "rx",
+     "tx",
+     "uptime",
+     "disk"
+    ],
+    "unit_tests": "379 项检查，0 项失败"
+   },
+   "sha256": "6ab0e75f72c4c0e481a09a5e07b41bc5dbfaaa03e710005acb7d9073913c8bd9",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "armv5te-soft-arm1176",
+   "test": "user-emulation",
+   "arch": "armv5te-soft",
+   "specified": {
+    "cpu": "ARMv6",
+    "qemu_cpu": "arm1176",
+    "abi": "armv5te-soft"
+   },
+   "observed": {
+    "userspace_bits": 32,
+    "endian": "little",
+    "machine": "arm",
+    "float_abi": "soft",
+    "kernel": "6.18.44-fc-v5705",
+    "version": "1.1.0",
+    "metrics": [
+     "cpu",
+     "mem",
+     "rx",
+     "tx",
+     "uptime",
+     "disk"
+    ],
+    "unit_tests": "379 项检查，0 项失败"
+   },
+   "sha256": "6ab0e75f72c4c0e481a09a5e07b41bc5dbfaaa03e710005acb7d9073913c8bd9",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "armv5te-soft-cortex-a9",
+   "test": "user-emulation",
+   "arch": "armv5te-soft",
+   "specified": {
+    "cpu": "ARMv7-A",
+    "qemu_cpu": "cortex-a9",
+    "abi": "armv5te-soft"
+   },
+   "observed": {
+    "userspace_bits": 32,
+    "endian": "little",
+    "machine": "arm",
+    "float_abi": "soft",
+    "kernel": "6.18.44-fc-v5705",
+    "version": "1.1.0",
+    "metrics": [
+     "cpu",
+     "mem",
+     "rx",
+     "tx",
+     "uptime",
+     "disk"
+    ],
+    "unit_tests": "379 项检查，0 项失败"
+   },
+   "sha256": "6ab0e75f72c4c0e481a09a5e07b41bc5dbfaaa03e710005acb7d9073913c8bd9",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "armv7a-hard-cortex-a7",
+   "test": "user-emulation",
+   "arch": "armv7a-hard",
+   "specified": {
+    "cpu": "ARMv7-A",
+    "qemu_cpu": "cortex-a7",
+    "abi": "armv7a-hard"
+   },
+   "observed": {
+    "userspace_bits": 32,
+    "endian": "little",
+    "machine": "arm",
+    "float_abi": "hard",
+    "kernel": "6.18.44-fc-v5705",
+    "version": "1.1.0",
+    "metrics": [
+     "cpu",
+     "mem",
+     "rx",
+     "tx",
+     "uptime",
+     "disk"
+    ],
+    "unit_tests": "379 项检查，0 项失败"
+   },
+   "sha256": "4864ff18d5b513591f490dbb7c26c15c1df7b2521506ade87864ada3a9df9c7a",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "armv7a-hard-cortex-a9",
+   "test": "user-emulation",
+   "arch": "armv7a-hard",
+   "specified": {
+    "cpu": "ARMv7-A",
+    "qemu_cpu": "cortex-a9",
+    "abi": "armv7a-hard"
+   },
+   "observed": {
+    "userspace_bits": 32,
+    "endian": "little",
+    "machine": "arm",
+    "float_abi": "hard",
+    "kernel": "6.18.44-fc-v5705",
+    "version": "1.1.0",
+    "metrics": [
+     "cpu",
+     "mem",
+     "rx",
+     "tx",
+     "uptime",
+     "disk"
+    ],
+    "unit_tests": "379 项检查，0 项失败"
+   },
+   "sha256": "4864ff18d5b513591f490dbb7c26c15c1df7b2521506ade87864ada3a9df9c7a",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "aarch64-cortex-a53",
+   "test": "user-emulation",
+   "arch": "aarch64",
+   "specified": {
+    "cpu": "AArch64",
+    "qemu_cpu": "cortex-a53",
+    "abi": "aarch64"
+   },
+   "observed": {
+    "userspace_bits": 64,
+    "endian": "little",
+    "machine": "aarch64",
+    "kernel": "6.18.44-fc-v5705",
+    "version": "1.1.0",
+    "metrics": [
+     "cpu",
+     "mem",
+     "rx",
+     "tx",
+     "uptime",
+     "disk"
+    ],
+    "unit_tests": "379 项检查，0 项失败"
+   },
+   "sha256": "fed94484126f66b528586280a438f51cc553d76161a4c91290b26f314f818cc0",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "x86_64-native",
+   "test": "user-emulation",
+   "arch": "x86_64",
+   "specified": {
+    "cpu": "x86_64",
+    "qemu_cpu": "x86_64",
+    "abi": "x86_64"
+   },
+   "observed": {
+    "userspace_bits": 64,
+    "endian": "little",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "version": "1.1.0",
+    "metrics": [
+     "cpu",
+     "mem",
+     "rx",
+     "tx",
+     "uptime",
+     "disk"
+    ],
+    "unit_tests": "379 项检查，0 项失败"
+   },
+   "sha256": "af65e7b5abc6f3903b8cc25ed3417b1189f0a1e328d4cc0d7415d7a7ce07e150",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "source-i686",
+   "test": "source-test",
+   "arch": "not-applicable",
+   "specified": {
+    "cpu": "i686",
+    "target": "x86-linux-musl"
+   },
+   "observed": {
+    "kernel": "6.18.44-fc-v5705",
+    "metrics": [],
+    "userspace_bits": 32,
+    "endian": "little",
+    "machine": "x86",
+    "unit_tests": "379 项检查，0 项失败"
+   },
+   "sha256": "not-applicable",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "source-mips-be",
+   "test": "source-test",
+   "arch": "not-applicable",
+   "specified": {
+    "cpu": "MIPS32",
+    "target": "mips-linux-musleabi"
+   },
+   "observed": {
+    "kernel": "6.18.44-fc-v5705",
+    "metrics": [],
+    "userspace_bits": 32,
+    "endian": "big",
+    "machine": "mips",
+    "unit_tests": "379 项检查，0 项失败"
+   },
+   "sha256": "not-applicable",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "source-mips-le",
+   "test": "source-test",
+   "arch": "not-applicable",
+   "specified": {
+    "cpu": "MIPS32",
+    "target": "mipsel-linux-musleabi"
+   },
+   "observed": {
+    "kernel": "6.18.44-fc-v5705",
+    "metrics": [],
+    "userspace_bits": 32,
+    "endian": "little",
+    "machine": "mips",
+    "unit_tests": "379 项检查，0 项失败"
+   },
+   "sha256": "not-applicable",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "source-rv64",
+   "test": "source-test",
+   "arch": "not-applicable",
+   "specified": {
+    "cpu": "RV64",
+    "target": "riscv64-linux-musl"
+   },
+   "observed": {
+    "kernel": "6.18.44-fc-v5705",
+    "metrics": [],
+    "userspace_bits": 64,
+    "endian": "little",
+    "machine": "riscv",
+    "unit_tests": "379 项检查，0 项失败"
+   },
+   "sha256": "not-applicable",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "alpine",
+   "test": "container",
+   "arch": "x86_64",
+   "specified": {
+    "image": "alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e",
+    "abi": "x86_64"
+   },
+   "observed": {
+    "os": "alpine 3.25.1",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "libc": "musl 1.2.6",
+    "busybox": "1.38.0",
+    "boot_files": [
+     "/etc/inittab"
+    ],
+    "autostart": "在 /etc/inittab 中加入一行",
+    "metrics": [
+     "cpu",
+     "mem",
+     "rx",
+     "tx",
+     "uptime",
+     "disk"
+    ],
+    "userspace_bits": 64
+   },
+   "sha256": "af65e7b5abc6f3903b8cc25ed3417b1189f0a1e328d4cc0d7415d7a7ce07e150",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "openwrt",
+   "test": "container",
+   "arch": "x86_64",
+   "specified": {
+    "image": "openwrt/rootfs:x86-64-23.05.5@sha256:a44cce5d8f3619e30b0b7cf74e236d4e62cb3bf118953f57e044dc684d7cfc36",
+    "abi": "x86_64"
+   },
+   "observed": {
+    "os": "openwrt 23.05.5",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "libc": "musl 1.2.4",
+    "busybox": "1.36.1",
+    "boot_files": [
+     "/etc/inittab",
+     "/etc/rc.common",
+     "/etc/rc.d",
+     "/etc/rc.local",
+     "/sbin/procd"
+    ],
+    "autostart": "新增 /etc/rc.d/S95litemon",
+    "metrics": [
+     "cpu",
+     "mem",
+     "rx",
+     "tx",
+     "uptime",
+     "disk"
+    ],
+    "userspace_bits": 64
+   },
+   "sha256": "af65e7b5abc6f3903b8cc25ed3417b1189f0a1e328d4cc0d7415d7a7ce07e150",
+   "result": "pass",
+   "problems": []
+  },
+  {
+   "case": "buildroot-uclibc",
+   "test": "container",
+   "arch": "x86_64",
+   "specified": {
+    "image": "busybox:1.36-uclibc@sha256:0872fb3a7632ba9d0ae46a8e832a62b30ce83a6f220b8bb52903d9cf477dabe3",
+    "abi": "x86_64"
+   },
+   "observed": {
+    "os": "unknown",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "libc": "unknown",
+    "busybox": "1.36.1",
+    "boot_files": [],
+    "autostart": "拒绝：无法识别这套固件的开机方式。请用 --hook 指定一个开机会执行的脚本，或加上 --no-autostart 只在本次运行",
+    "metrics": [
+     "cpu",
+     "mem",
+     "rx",
+     "tx",
+     "uptime",
+     "disk"
+    ],
+    "userspace_bits": 64
+   },
+   "sha256": "af65e7b5abc6f3903b8cc25ed3417b1189f0a1e328d4cc0d7415d7a7ce07e150",
+   "result": "pass",
+   "problems": []
+  }
+ ],
+ "not_run": []
+}

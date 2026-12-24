@@ -1,0 +1,213 @@
+{
+ "kind": "agent",
+ "results": [
+  {
+   "case": "alma-9",
+   "test": "container",
+   "time": "2026-12-24T14:56:07Z",
+   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "arch": "x86_64",
+   "specified": {
+    "image": "compat/alma-9"
+   },
+   "observed": {
+    "os": "almalinux 9.9",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "userspace_bits": "64",
+    "libc": "glibc 2.34",
+    "init": "systemd 252 (252-79.el9_9.4.alma.1)",
+    "agent": "zabbix_agentd (daemon) (Zabbix) 7.0.33"
+   },
+   "sha256": "88f6df83e5cf958c56922b72fa24edf90bed5b8db91eda41576450b7f5224340",
+   "result": "pass",
+   "passed": 18,
+   "problems": []
+  },
+  {
+   "case": "centos-7",
+   "test": "container",
+   "time": "2026-12-24T14:52:54Z",
+   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "arch": "x86_64",
+   "specified": {
+    "image": "compat/centos-7"
+   },
+   "observed": {
+    "os": "centos 7",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "userspace_bits": "64",
+    "libc": "glibc 2.17",
+    "init": "systemd 219",
+    "agent": "zabbix_agentd (daemon) (Zabbix) 7.0.33"
+   },
+   "sha256": "88f6df83e5cf958c56922b72fa24edf90bed5b8db91eda41576450b7f5224340",
+   "result": "pass",
+   "passed": 18,
+   "problems": []
+  },
+  {
+   "case": "centos-stream-10",
+   "test": "container",
+   "time": "2026-12-24T14:51:43Z",
+   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "arch": "x86_64",
+   "specified": {
+    "image": "compat/centos-stream-10"
+   },
+   "observed": {
+    "os": "centos 10",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "userspace_bits": "64",
+    "libc": "glibc 2.39",
+    "init": "systemd 257 (257-41.el10-g09a82a0)",
+    "agent": "zabbix_agentd (daemon) (Zabbix) 7.0.33"
+   },
+   "sha256": "88f6df83e5cf958c56922b72fa24edf90bed5b8db91eda41576450b7f5224340",
+   "result": "pass",
+   "passed": 18,
+   "problems": []
+  },
+  {
+   "case": "centos-stream-9",
+   "test": "container",
+   "time": "2026-12-24T14:56:23Z",
+   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "arch": "x86_64",
+   "specified": {
+    "image": "compat/centos-stream-9"
+   },
+   "observed": {
+    "os": "centos 9",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "userspace_bits": "64",
+    "libc": "glibc 2.34",
+    "init": "systemd 252 (252-78.el9)",
+    "agent": "zabbix_agentd (daemon) (Zabbix) 7.0.33"
+   },
+   "sha256": "88f6df83e5cf958c56922b72fa24edf90bed5b8db91eda41576450b7f5224340",
+   "result": "pass",
+   "passed": 18,
+   "problems": []
+  },
+  {
+   "case": "debian-12",
+   "test": "container",
+   "time": "2026-12-24T14:54:23Z",
+   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "arch": "x86_64",
+   "specified": {
+    "image": "compat/debian-12"
+   },
+   "observed": {
+    "os": "debian 12",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "userspace_bits": "64",
+    "libc": "glibc 2.36",
+    "init": "systemd 252 (252.39-1~deb12u2)",
+    "agent": "zabbix_agentd (daemon) (Zabbix) 7.0.33"
+   },
+   "sha256": "88f6df83e5cf958c56922b72fa24edf90bed5b8db91eda41576450b7f5224340",
+   "result": "pass",
+   "passed": 18,
+   "problems": []
+  },
+  {
+   "case": "debian-13",
+   "test": "container",
+   "time": "2026-12-24T14:54:39Z",
+   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "arch": "x86_64",
+   "specified": {
+    "image": "compat/debian-13"
+   },
+   "observed": {
+    "os": "debian 13",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "userspace_bits": "64",
+    "libc": "glibc 2.41",
+    "init": "systemd 257 (257.13-1~deb13u1)",
+    "agent": "zabbix_agentd (daemon) (Zabbix) 7.0.33"
+   },
+   "sha256": "88f6df83e5cf958c56922b72fa24edf90bed5b8db91eda41576450b7f5224340",
+   "result": "pass",
+   "passed": 18,
+   "problems": []
+  },
+  {
+   "case": "rocky-9",
+   "test": "container",
+   "time": "2026-12-24T14:55:50Z",
+   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "arch": "x86_64",
+   "specified": {
+    "image": "compat/rocky-9"
+   },
+   "observed": {
+    "os": "rocky 9.9",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "userspace_bits": "64",
+    "libc": "glibc 2.34",
+    "init": "systemd 252 (252-79.el9_9.4.rocky.0.1)",
+    "agent": "zabbix_agentd (daemon) (Zabbix) 7.0.33"
+   },
+   "sha256": "88f6df83e5cf958c56922b72fa24edf90bed5b8db91eda41576450b7f5224340",
+   "result": "pass",
+   "passed": 18,
+   "problems": []
+  },
+  {
+   "case": "ubuntu-22.04",
+   "test": "container",
+   "time": "2026-12-24T14:54:15Z",
+   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "arch": "x86_64",
+   "specified": {
+    "image": "compat/ubuntu-22.04"
+   },
+   "observed": {
+    "os": "ubuntu 22.04",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "userspace_bits": "64",
+    "libc": "glibc 2.35",
+    "init": "systemd 249 (249.11-0ubuntu3.23)",
+    "agent": "zabbix_agentd (daemon) (Zabbix) 7.0.33"
+   },
+   "sha256": "88f6df83e5cf958c56922b72fa24edf90bed5b8db91eda41576450b7f5224340",
+   "result": "pass",
+   "passed": 18,
+   "problems": []
+  },
+  {
+   "case": "ubuntu-24.04",
+   "test": "container",
+   "time": "2026-12-24T14:52:31Z",
+   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "arch": "x86_64",
+   "specified": {
+    "image": "compat/ubuntu-24.04"
+   },
+   "observed": {
+    "os": "ubuntu 24.04",
+    "machine": "x86_64",
+    "kernel": "6.18.44-fc-v5705",
+    "userspace_bits": "64",
+    "libc": "glibc 2.39",
+    "init": "systemd 255 (255.4-1ubuntu8.19)",
+    "agent": "zabbix_agentd (daemon) (Zabbix) 7.0.33"
+   },
+   "sha256": "88f6df83e5cf958c56922b72fa24edf90bed5b8db91eda41576450b7f5224340",
+   "result": "pass",
+   "passed": 18,
+   "problems": []
+  }
+ ],
+ "not_run": []
+}

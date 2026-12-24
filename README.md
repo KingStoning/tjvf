@@ -41,13 +41,13 @@ AI 负责生成命令、命名、分组和查看状态。命令由你或 AI 用�
 ## 文档
 
 - 使用：[用户手册](docs/user-guide.md)、[管理员手册](docs/admin-guide.md)、[AI 接入](docs/ai-access.md)
-- 部署：[部署、升级、备份与恢复](docs/deploy.md)、[旧机采集器](docs/collector.md)、[设备兼容矩阵](docs/compatibility.md)
+- 部署：[部署、升级、备份与恢复](docs/deploy.md)、[旧机采集器](docs/collector.md)、[设备兼容矩阵](docs/compatibility.md)、[兼容性验证报告](docs/compatibility-report.md)
 - 开发：[构建说明](docs/build.md)、[接口定义](docs/openapi.yaml)、[指标字典](docs/metrics.md)
 - 发布：[测试与恢复记录](docs/test-report.md)、[发布记录](docs/release.md)、[许可审查](docs/licenses.md)
 
 ## 当前状态
 
-1.0.0 是候选版本。软件与模拟环境的验收已完成，**实机验收、72 小时稳定性和 48 小时试点尚未进行**。未完成的项目列在[测试记录](docs/test-report.md#尚未验证)，未通过实机验收的型号不标为支持。
+1.1.0 是候选版本。软件与模拟环境的验收已完成，**实机验收、72 小时稳定性和 48 小时试点尚未进行**。未完成的项目列在[测试记录](docs/test-report.md#尚未验证)，未通过实机验收的型号不标为支持。
 
 ## 边界
 

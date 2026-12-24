@@ -53,6 +53,8 @@ collector/tests/qemu/build-busybox.sh && python3 collector/tests/qemu/run.py
 | 命令 | 内容 |
 | --- | --- |
 | `python3 templates/check.py` | 模板约定、可执行类型、默认凭据 |
+| `python3 tests/compat/architectures.py` | 各处的采集器架构名单一致 |
+| `python3 tests/compat/evidence.py` | 兼容性结论与测试记录相符 |
 | `deploy/scripts/check-images.sh` | 镜像摘要与清单一致 |
 | `deploy/scripts/check-shell.sh` | 脚本语法，以及设备端脚本不使用旧版 shell 有缺陷的写法 |
 | `node tests/ui/interact.mjs` | 浏览器交互 |

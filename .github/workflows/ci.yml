@@ -73,6 +73,8 @@ jobs:
       - run: python3 templates/check.py
       - run: deploy/scripts/check-images.sh
       - run: deploy/scripts/check-shell.sh
+      - name: 架构名单与兼容性证据
+        run: python3 tests/compat/architectures.py && python3 tests/compat/evidence.py && python3 -m unittest discover -s tests/compat
       - name: 凭据泄漏检查
         run: docker run --rm -v "$PWD:/repo:ro" "$GITLEAKS" git /repo --config /repo/.gitleaks.toml --gitleaks-ignore-path /repo/.gitleaksignore --redact --no-banner
       - name: 配置检查
