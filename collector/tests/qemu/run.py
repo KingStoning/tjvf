@@ -6,6 +6,7 @@
 固件布局的测试经域名连接网关，需要 root 在 127.0.0.1:53 提供测试用的域名解析。
 首次运行从 snapshot.debian.org 与 busybox.net 下载约 40 MB，按 SHA-256 校验后缓存。
 
+CPU 占用按仿真机内的时钟节拍计算。宿主机繁忙时会偏高，请在空闲的机器上执行，不要同时编译或构建镜像。
 每个内核使用两种 BusyBox：官方 1.18.4 程序（其 shell 有缺陷，见 install-on-device.sh），以及与目标固件版本
 一致的自建程序（先运行 build-busybox.sh，没有构建时跳过并提示）。日志中的实际版本与指定版本不符时判为失败。
 --report 把每台仿真机的指定值、日志观测值与结果写成 JSON，供 docs/compatibility-evidence.csv 引用。
@@ -383,6 +384,12 @@ def check(m, trapper, scenario, fails, gateway_log):
     return worst
 
 
+def cpu_percent(m):
+    """仿真机内观测到的最高 CPU 占用（%）。时钟节拍为 100 Hz，因此节拍数除以秒数即百分比。"""
+    seen = [int(t) / max(int(u), 1) for line in m.lines for t, u in re.findall(r"rss_kb=\d+ .*?ticks=(\d+) uptime=(\d+)", line)]
+    return round(max(seen, default=0), 2)
+
+
 def main():
     global MEMORY
     if not COLLECTOR.exists():
@@ -477,7 +484,7 @@ def main():
             if (seen.get("kernel", "").split("-")[0], seen.get("busybox")) != m.expected:
                 fails.append(f"{m.device}: 版本不匹配，指定 {m.expected}，日志为 {seen}")
             report["results"].append({"case": m.device, "test": s, "specified": dict(zip(("kernel", "busybox"), m.expected)), "observed": seen,
-                                      "result": "fail" if fails else "pass", "peak_rss_kib": worst, "problems": fails})
+                                      "result": "fail" if fails else "pass", "peak_rss_kib": worst, "peak_cpu_pct": cpu_percent(m), "problems": fails})
             print(f"{'失败' if fails else '通过'} {m.device:32} {info.split('ready')[-1].strip()} 峰值 RSS {worst} KiB")
             if fails:
                 failed = True

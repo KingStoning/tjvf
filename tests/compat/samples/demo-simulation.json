@@ -1,0 +1,12 @@
+{
+ "commit": "0000000000000000000000000000000000000000",
+ "artifact": {"arch": "armv5te-soft", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"},
+ "specified": {"board": "versatilepb", "cpu": "arm926", "ram_mib": 128},
+ "results": [
+  {"case": "demo-410-full", "test": "full", "specified": {"kernel": "4.1.0", "busybox": "1.18.4"},
+   "observed": {"kernel": "4.1.0-2-versatile", "busybox": "1.18.4", "machine": "armv5tejl", "mem_kb": "123312"}, "result": "pass", "problems": []},
+  {"case": "demo-410-reboot", "test": "reboot", "specified": {"kernel": "4.1.0", "busybox": "1.18.4"},
+   "observed": {"kernel": "4.1.0-2-versatile", "busybox": "1.18.4", "machine": "armv5tejl", "mem_kb": "123312"}, "result": "pass", "problems": []}
+ ],
+ "not_run": []
+}

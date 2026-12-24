@@ -4,6 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/syscall.h>
+#include <sys/vfs.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "config.h"
@@ -11,6 +15,22 @@
 #include "report.h"
 #include "sample.h"
 #include "sha256.h"
+
+/* 引入主程序，以便测试把各项读数合成一条记录的过程。main 改名，不会被执行；时钟由测试控制，使采样间隔精确。 */
+static uint64_t fake_ms = 1000000;
+static int fake_clock(clockid_t id, struct timespec *t)
+{
+    (void)id;
+    t->tv_sec = (time_t)(fake_ms / 1000);
+    t->tv_nsec = (long)(fake_ms % 1000) * 1000000;
+    return 0;
+}
+int litemon_main(int argc, char **argv);
+#define main litemon_main
+#define clock_gettime fake_clock
+#include "main.c"
+#undef clock_gettime
+#undef main
 
 static int failures, checks;
 
@@ -51,6 +71,42 @@ static void hex_of(const unsigned char *in, char *out)
     for (i = 0; i < SHA256_LEN; i++)
         sprintf(out + 2 * i, "%02x", in[i]);
 }
+
+/* 代替 C 库的 statvfs，用来模拟满盘与超大容量。没有设置模拟值时读取真实的文件系统。 */
+static const struct statvfs *fake_disk;
+
+int statvfs(const char *path, struct statvfs *out)
+{
+    struct statfs real;
+#ifdef SYS_statfs64
+    long rc = fake_disk ? 0 : syscall(SYS_statfs64, path, sizeof real, &real);
+#else
+    long rc = fake_disk ? 0 : syscall(SYS_statfs, path, &real);
+#endif
+
+    if (rc)
+        return -1;
+    if (fake_disk) {
+        *out = *fake_disk;
+        return 0;
+    }
+    memset(out, 0, sizeof *out);
+    out->f_bsize = (unsigned long)real.f_bsize;
+    out->f_frsize = (unsigned long)real.f_frsize;
+    out->f_blocks = real.f_blocks, out->f_bfree = real.f_bfree, out->f_bavail = real.f_bavail;
+    return 0;
+}
+
+/* 相等检查，失败时给出实际值。 */
+#define SAME(actual, wanted)                                                                                  \
+    do {                                                                                                      \
+        long long got_ = (long long)(actual), want_ = (long long)(wanted);                                    \
+        checks++;                                                                                             \
+        if (got_ != want_) {                                                                                  \
+            failures++;                                                                                       \
+            fprintf(stderr, "%s:%d: %s 实际 %lld，预期 %lld\n", __FILE__, __LINE__, #actual, got_, want_);   \
+        }                                                                                                     \
+    } while (0)
 
 static void test_sha256(void)
 {
@@ -309,6 +365,190 @@ static void test_config(void)
     }
 }
 
+/* ---- 指标解析回归：从模拟的 /proc 文本到一条完整记录 ---- */
+
+#define STAT "cpu  1000 0 500 8000 500 0 0 0\n"
+#define MEMINFO "MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 250 kB\nBuffers: 50 kB\nCached: 282 kB\n"
+#define NETDEV(name, rx, tx) "Inter-|   Receive\n face |bytes\n" name ": " rx " 1 0 0 0 0 0 0 " tx " 1 0 0 0 0 0 0\n"
+#define ROUTE(name) "Iface\tDestination\tGateway\n" name "\t00000000\t0202000A\n"
+
+static void healthy(void)
+{
+    put_file("stat", STAT);
+    put_file("meminfo", MEMINFO);
+    put_file("net/route", ROUTE("eth0"));
+    put_file("net/dev", NETDEV("eth0", "5000000000000", "7000000000000"));
+    put_file("uptime", "86400.25 1.00\n");
+    put_file("mounts", "/dev/mtd1 / jffs2 rw 0 0\n/dev/mtd5 /data ubifs rw 0 0\n");
+}
+
+/* 间隔 10 秒采样两次。second 在两次之间改写文件。 */
+static void sample_twice(struct record *r, const struct config *c, void (*second)(void))
+{
+    struct sampler s = {.cfg = c};
+
+    memset(r, 0, sizeof *r);
+    healthy();
+    sample(&s, r);
+    fake_ms += 10000;
+    second();
+    sample(&s, r);
+}
+
+static void nothing_changes(void) {}
+static void normal_traffic(void)
+{
+    put_file("stat", "cpu  1300 0 600 8500 600 0 0 0\n");
+    put_file("net/dev", NETDEV("eth0", "5000000125000", "7000000012500"));
+}
+static void counters_drop(void) { put_file("net/dev", NETDEV("eth0", "120", "7000000012500")); }
+static void interface_renamed(void)
+{
+    put_file("net/route", ROUTE("wan0"));
+    put_file("net/dev", NETDEV("wan0", "9000000000000", "9000000000000"));
+}
+static void interface_gone(void) { put_file("net/dev", NETDEV("wan0", "9000000000000", "9000000000000")); }
+static void stat_empty(void) { normal_traffic(), put_file("stat", ""); }
+static void stat_short(void) { normal_traffic(), put_file("stat", "cpu  1300 0 600\n"); }
+static void stat_garbage(void) { normal_traffic(), put_file("stat", "cpu  many 0 600 8500 600\n"); }
+static void meminfo_empty(void) { normal_traffic(), put_file("meminfo", ""); }
+static void meminfo_short(void) { normal_traffic(), put_file("meminfo", "MemTotal: 1000 kB\nMemFree: 100 kB\nCached: 282 kB\n"); }
+static void meminfo_garbage(void) { normal_traffic(), put_file("meminfo", "MemTotal: lots kB\nMemAvailable: 250 kB\n"); }
+static void netdev_empty(void) { normal_traffic(), put_file("net/dev", ""); }
+static void netdev_short(void) { normal_traffic(), put_file("net/dev", "eth0: 5000000125000 1 0\n"); }
+static void netdev_garbage(void) { normal_traffic(), put_file("net/dev", NETDEV("eth0", "-", "7000000012500")); }
+static void uptime_garbage(void) { normal_traffic(), put_file("uptime", "?\n"); }
+
+static void test_records(void)
+{
+    static const struct statvfs fine = {.f_frsize = 4096, .f_blocks = 1000, .f_bfree = 580, .f_bavail = 579};
+    static const struct statvfs full = {.f_frsize = 4096, .f_blocks = 1000, .f_bfree = 50, .f_bavail = 0};
+    /* 8 TiB，普通用户可用 3 TiB，块数本身超过 32 位能表示的字节数。 */
+    static const struct statvfs large = {.f_frsize = 4096, .f_blocks = 2147483648u, .f_bfree = 1073741824u, .f_bavail = 805306368u};
+    static const struct {
+        void (*second)(void);
+        const char *what;
+        int cpu, mem;
+        int64_t rx, uptime;
+    } broken[] = {
+        {stat_empty, "stat 为空", UNKNOWN, 7500, 100000, 86400},
+        {stat_short, "stat 缺列", UNKNOWN, 7500, 100000, 86400},
+        {stat_garbage, "stat 数值无效", UNKNOWN, 7500, 100000, 86400},
+        {meminfo_empty, "meminfo 为空", 4000, UNKNOWN, 100000, 86400},
+        {meminfo_short, "meminfo 缺必要字段", 4000, UNKNOWN, 100000, 86400},
+        {meminfo_garbage, "meminfo 数值无效", 4000, UNKNOWN, 100000, 86400},
+        {netdev_empty, "net/dev 为空", 4000, 7500, UNKNOWN, 86400},
+        {netdev_short, "net/dev 缺列", 4000, 7500, UNKNOWN, 86400},
+        {netdev_garbage, "net/dev 数值无效", 4000, 7500, UNKNOWN, 86400},
+        {uptime_garbage, "uptime 数值无效", 4000, 7500, 100000, UNKNOWN},
+    };
+    struct config c;
+    struct sampler first = {.cfg = &c};
+    struct record r;
+    char out[640];
+    size_t i;
+
+    proc_root = dir;
+    CHECK(!parse(&c, BASE "disk_mount=/data\n"));
+    fake_disk = &fine;
+
+    /* 正常的两次采样。10 秒增加 125000 字节即 12500 字节/秒，本项目的单位是 bit/s，应为 100000。 */
+    sample_twice(&r, &c, normal_traffic);
+    SAME(r.cpu, 4000); /* 总时钟增加 1000，空闲与 iowait 增加 600 */
+    SAME(r.mem, 7500);
+    SAME(r.mem_estimated, 0);
+    SAME(r.rx, 100000);
+    SAME(r.tx, 10000);
+    SAME(r.uptime, 86400);
+    SAME(r.disk_state, DISK_OK);
+    SAME(r.disk_pct, 4204);
+    SAME(r.disk_avail, 579 * 4096);
+
+    /* 第一次读到的累计值不是速度。 */
+    healthy();
+    memset(&r, 0, sizeof r);
+    sample(&first, &r);
+    SAME(r.cpu, UNKNOWN);
+    SAME(r.rx, UNKNOWN);
+    SAME(r.tx, UNKNOWN);
+    SAME(r.mem, 7500);
+    CHECK(report_encode(&c, &r, r.at_ms, out, sizeof out) > 0 && strstr(out, "\"cpu\":null") && strstr(out, "\"rx\":null,\"tx\":null"));
+
+    /* 两次总计数相同：CPU 为未知，不除以零，也不输出 nan 或 inf。网卡没有流量则是确定的 0。 */
+    sample_twice(&r, &c, nothing_changes);
+    SAME(r.cpu, UNKNOWN);
+    SAME(r.rx, 0);
+    SAME(r.tx, 0);
+    CHECK(report_encode(&c, &r, r.at_ms, out, sizeof out) > 0 && strstr(out, "\"cpu\":null") && strstr(out, "\"rx\":0,\"tx\":0"));
+    CHECK(!strstr(out, "nan") && !strstr(out, "inf"));
+
+    /* 缺 MemAvailable 时按空闲、缓冲与缓存合计估算，并标明是估算。 */
+    healthy();
+    put_file("meminfo", "MemTotal: 1000 kB\nMemFree: 100 kB\nBuffers: 50 kB\nCached: 282 kB\n");
+    sample(&first, &r);
+    SAME(r.mem, 5680);
+    SAME(r.mem_estimated, 1);
+
+    /* 计数减少时只丢弃该方向；更名或消失时两个方向都未知。都不产生峰值。 */
+    sample_twice(&r, &c, counters_drop);
+    SAME(r.rx, UNKNOWN);
+    SAME(r.tx, 10000);
+    sample_twice(&r, &c, interface_renamed);
+    SAME(r.rx, UNKNOWN);
+    SAME(r.tx, UNKNOWN);
+    CHECK(!strcmp(r.ifname, "wan0"));
+    sample_twice(&r, &c, interface_gone);
+    SAME(r.rx, UNKNOWN);
+    SAME(r.tx, UNKNOWN);
+
+    /* 缺失、只读、写满分别记录。缺失不等于占用为零。 */
+    healthy();
+    put_file("mounts", "/dev/mtd1 / jffs2 rw 0 0\n");
+    read_disk("/data", &r);
+    SAME(r.disk_state, DISK_MISSING);
+    SAME(r.disk_pct, UNKNOWN);
+    SAME(r.disk_avail, UNKNOWN);
+    r.disk_due = 1;
+    CHECK(report_encode(&c, &r, r.at_ms, out, sizeof out) > 0 && strstr(out, "\"state\":2,\"pct\":null,\"avail\":null"));
+    put_file("mounts", "/dev/mtd5 /data ubifs ro 0 0\n");
+    read_disk("/data", &r);
+    SAME(r.disk_state, DISK_READONLY);
+    SAME(r.disk_pct, 4204);
+    put_file("mounts", "/dev/mtd5 /data ubifs rw 0 0\n");
+    fake_disk = &full;
+    read_disk("/data", &r);
+    SAME(r.disk_state, DISK_OK);
+    SAME(r.disk_pct, 10000);
+    SAME(r.disk_avail, 0);
+    fake_disk = NULL; /* 挂载表中有，但读取失败 */
+    put_file("mounts", "/dev/mtd5 /litemon-none ubifs rw 0 0\n");
+    read_disk("/litemon-none", &r);
+    SAME(r.disk_state, DISK_ERROR);
+    SAME(r.disk_pct, UNKNOWN);
+
+    /* 大于 4 GiB 的容量不截断为 32 位。流量累计值也大于 4 GiB，见上面的 5000000000000。 */
+    put_file("mounts", "/dev/mtd5 /data ubifs rw 0 0\n");
+    fake_disk = &large;
+    read_disk("/data", &r);
+    SAME(r.disk_avail, 3298534883328);
+    SAME(r.disk_pct, 5714);
+    CHECK(report_encode(&c, &r, r.at_ms, out, sizeof out) > 0 && strstr(out, "\"avail\":3298534883328"));
+    fake_disk = &fine;
+
+    /* 单项异常不影响其他有效指标。 */
+    for (i = 0; i < sizeof broken / sizeof *broken; i++) {
+        int before = failures;
+        sample_twice(&r, &c, broken[i].second);
+        SAME(r.cpu, broken[i].cpu);
+        SAME(r.mem, broken[i].mem);
+        SAME(r.rx, broken[i].rx);
+        SAME(r.uptime, broken[i].uptime);
+        SAME(r.disk_pct, 4204);
+        if (failures != before)
+            fprintf(stderr, "  以上出现在：%s\n", broken[i].what);
+    }
+}
+
 static void test_dns(void)
 {
     static const char text[] = "# nameserver 1.1.1.1\nsearch lan\n nameserver\t10.0.0.53 # 主\nnameserver bad\nnameservers 9.9.9.9\nnameserver fd00::53\r\n";
@@ -441,6 +681,7 @@ int main(void)
     test_network();
     test_disk();
     test_config();
+    test_records();
     test_dns();
     test_report();
     test_reply();

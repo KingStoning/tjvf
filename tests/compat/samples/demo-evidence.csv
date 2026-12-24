@@ -1,0 +1,3 @@
+case_id,commit,artifact_digest,cpu,abi,endian,kernel,userspace_bits,libc,busybox,os,ram_mib,test_type,result,evidence,notes
+demo-target-1.18.4,0000000,0000000000000000000000000000000000000000000000000000000000000000,ARMv5TE,armv5te-soft,little,4.1.0,32,unknown,1.18.4,unknown,128,simulation,pass,tests/compat/samples/demo-simulation.json#demo-410,目标与日志一致
+demo-target-1.24.2,0000000,0000000000000000000000000000000000000000000000000000000000000000,ARMv5TE,armv5te-soft,little,4.1.0,32,unknown,1.24.2,unknown,128,simulation,pass,tests/compat/samples/demo-simulation.json#demo-410,目标为 1.24.2，日志为 1.18.4，应判为版本不匹配

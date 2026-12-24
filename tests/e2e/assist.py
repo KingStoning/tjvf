@@ -2,14 +2,17 @@
 """AI 接入与一键安装的端到端验收。
 
 用 AI 接入密钥经 MCP 生成安装命令，在带 systemd 的容器中真实执行，确认设备自动命名、入组并开始上报。
-用法：python3 tests/e2e/assist.py --image 带有 systemd 与 curl 的镜像 [--docker-arg ...]
+用法：python3 tests/e2e/assist.py --image 带有 systemd 与 curl 的镜像 [--agent-only] [--report 文件]
+--report 把系统信息与结果写成 JSON，供 docs/compatibility-evidence.csv 引用。测试镜像见 tests/compat/agent.Dockerfile。
 前提：deploy/.env 已设置 PUBLIC_URL、AGENT_SERVER=zabbix-server:10051，并启用采集网关：
   GATEWAY_BIND 为 litemon_collect 网桥的地址，LOCAL_GATEWAY_ADDR 为任意测试域名:8460，LOCAL_GATEWAY_PUBLIC=yes。
   测试在网桥地址上提供该域名的解析，设备经域名访问网关，与旧设备经公网上报的方式相同。
 """
 import argparse
+import hashlib
 import http.client
 import json
+import pathlib
 import re
 import subprocess
 import time
@@ -21,6 +24,7 @@ p = argparse.ArgumentParser()
 p.add_argument("--image", required=True)
 p.add_argument("--agent-only", action="store_true", help="只验证主机安装，不验证旧固件离线包")
 p.add_argument("--docker-arg", action="append", default=[], help="传给 docker run 的额外参数，例如代理设置")
+p.add_argument("--report", type=pathlib.Path, help="系统信息与结果写入这个 JSON 文件")
 args = p.parse_args()
 r = Report()
 run = time.strftime("ai%H%M%S")
@@ -79,6 +83,10 @@ edge = docker("inspect", compose("ps", "-q", "edge").stdout.decode().strip(), "-
 host = urllib.parse.urlsplit(ENV["PUBLIC_URL"]).hostname
 docker("run", "-d", "--name", box, "--hostname", "hk-node", "--privileged", "--cgroupns=host", "--tmpfs", "/run", "--network", "litemon_public",
        "-v", "/sys/fs/cgroup:/sys/fs/cgroup:rw", "-v", f"{DEPLOY}/certs/fullchain.pem:/panel.pem:ro", "--add-host", f"{host}:{edge}", *args.docker_arg, args.image)
+completed, system = False, {}
+SYSTEM = """. /etc/os-release; echo "os=$ID $VERSION_ID"; echo "machine=$(uname -m)"; echo "kernel=$(uname -r)"; echo "userspace_bits=$(getconf LONG_BIT)"
+echo "libc=$(ldd --version 2>&1 | sed -n '1s/.*[ )]\\([0-9][0-9.]*\\)$/glibc \\1/p')"; echo "init=$(systemctl --version | head -n 1)"
+echo "agent=$(zabbix_agentd -V 2>/dev/null | head -n 1)\""""
 try:
     docker("network", "connect", "litemon_collect", box)
     wait(lambda: docker("exec", box, "systemctl", "is-system-running", check=False).stdout.strip() in ("running", "degraded"), 60)
@@ -142,9 +150,21 @@ try:
     r.check("审计记录 AI 的操作", {("assist.install.create", f"AI:验收 {run}"), ("device.enroll", f"AI:验收 {run}"), ("device.group", f"AI:验收 {run}")} <= events)
     logs = compose("logs", "--no-log-prefix", "edge", "adapter", "identity", "gateway").stdout.decode()
     r.check("日志不含密钥、安装码与设备密钥", ai.key not in logs and not re.search(r"lm[ki]_[0-9a-f]{8}", logs))
+    system = dict(line.split("=", 1) for line in docker("exec", box, "sh", "-c", SYSTEM, check=False).stdout.splitlines() if "=" in line)
     gone = docker("exec", box, "sh", "-c", "curl -fsSL --cacert /panel.pem " + ENV["PUBLIC_URL"] + "/install.sh | sh -s -- --uninstall", check=False)
     r.check("卸载", gone.returncode == 0 and docker("exec", box, "test", "-e", "/etc/zabbix/litemon.psk", check=False).returncode != 0, gone.stderr.strip())
+    completed = True
 finally:
+    if args.report:
+        system = system or dict(line.split("=", 1) for line in docker("exec", box, "sh", "-c", SYSTEM, check=False).stdout.splitlines() if "=" in line)
+        git = lambda *a: subprocess.run(["git", *a], cwd=DEPLOY, capture_output=True, text=True).stdout.strip()
+        script = docker("exec", "litemon-edge-1", "cat", "/usr/share/nginx/install/install.sh").stdout
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps({
+            "case": args.report.stem, "test": "container", "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "commit": git("rev-parse", "HEAD"),
+            "arch": system.get("machine"), "specified": {"image": args.image}, "observed": system, "sha256": hashlib.sha256(script.encode()).hexdigest(),
+            "result": "pass" if completed and not r.failed else "fail", "passed": r.passed, "problems": r.failed + ([] if completed else ["没有执行完"])},
+            ensure_ascii=False, indent=1) + "\n")
     docker("rm", "-f", box, check=False)
 for item in ad.get("/admin/devices")[1]["items"]:
     if run in item["name"] and item["status"] == "active":
