@@ -1,0 +1,436 @@
+package identity
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/KingStoning/tjvf/adapter/internal/audit"
+	"github.com/KingStoning/tjvf/adapter/internal/httpx"
+	"github.com/KingStoning/tjvf/adapter/internal/node"
+	"github.com/KingStoning/tjvf/adapter/internal/onboard"
+	"github.com/KingStoning/tjvf/adapter/internal/zabbix"
+)
+
+const (
+	maxMaintenance = 7 * 24 * time.Hour
+	auditPageSize  = 200
+)
+
+type tag struct {
+	Tag   string `json:"tag"`
+	Value string `json:"value"`
+}
+
+type hostRow struct {
+	HostID string `json:"hostid"`
+	Host   string `json:"host"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Groups []struct {
+		ID   string `json:"groupid"`
+		Name string `json:"name"`
+	} `json:"hostgroups"`
+	Tags          []tag `json:"tags"`
+	InheritedTags []tag `json:"inheritedTags"`
+}
+
+func (h *hostRow) inGroup(name string) bool {
+	return slices.ContainsFunc(h.Groups, func(g struct {
+		ID   string `json:"groupid"`
+		Name string `json:"name"`
+	}) bool {
+		return g.Name == name
+	})
+}
+
+func (h *hostRow) tag(name string) string {
+	for _, list := range [][]tag{h.Tags, h.InheritedTags} {
+		for _, t := range list {
+			if t.Tag == name {
+				return t.Value
+			}
+		}
+	}
+	return ""
+}
+
+func (h *hostRow) status() string {
+	switch {
+	case h.inGroup(onboard.GroupPending):
+		return "pending"
+	case h.Status == "1":
+		return "revoked"
+	default:
+		return "active"
+	}
+}
+
+var hostQuery = map[string]any{
+	"output":              []string{"hostid", "host", "name", "status"},
+	"selectHostGroups":    []string{"groupid", "name"},
+	"selectTags":          []string{"tag", "value"},
+	"selectInheritedTags": []string{"tag", "value"},
+}
+
+func hostParams(extra map[string]any) map[string]any {
+	p := map[string]any{}
+	for k, v := range hostQuery {
+		p[k] = v
+	}
+	for k, v := range extra {
+		p[k] = v
+	}
+	return p
+}
+
+// Device 是管理页中的设备。
+type Device struct {
+	ID       string       `json:"id"`
+	Name     string       `json:"name"`
+	Status   string       `json:"status"` // pending、active、revoked
+	Groups   []node.Group `json:"groups"`
+	Source   string       `json:"source"`
+	Gateway  string       `json:"gateway"`
+	Verified bool         `json:"verified"`
+}
+
+func (s *Server) listDevices(w http.ResponseWriter, r *http.Request, c caller) {
+	var hosts []hostRow
+	if err := s.Zabbix.Do(r.Context(), c.sess.ZabbixSession, "host.get", hostParams(nil), &hosts); err != nil {
+		s.fail(w, err)
+		return
+	}
+	devices, gateways := []Device{}, []map[string]string{}
+	for _, h := range hosts {
+		if h.tag("role") == "gateway" {
+			gateways = append(gateways, map[string]string{"id": h.Host, "name": h.Name})
+			continue
+		}
+		d := Device{ID: h.Host, Name: h.Name, Status: h.status(), Groups: []node.Group{}, Source: h.tag("source"),
+			Gateway: h.tag("gateway"), Verified: h.tag("verified") == "yes"}
+		for _, g := range h.Groups {
+			if slices.Contains(s.DisplayGroups, g.Name) {
+				d.Groups = append(d.Groups, node.Group{ID: g.ID, Name: g.Name})
+			}
+		}
+		if d.Status == "pending" || len(d.Groups) > 0 {
+			devices = append(devices, d)
+		}
+	}
+	slices.SortFunc(devices, func(a, b Device) int { return strings.Compare(a.ID, b.ID) })
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": devices, "gateways": gateways, "groups": c.principal.Groups})
+}
+
+// userError 是可直接展示给管理员的失败原因。
+type userError struct {
+	status  int
+	message string
+}
+
+func (e userError) Error() string { return e.message }
+
+func (s *Server) fail(w http.ResponseWriter, err error) {
+	var ue userError
+	var apiErr *zabbix.APIError
+	switch {
+	case errors.As(err, &ue):
+		httpx.Error(w, ue.status, "rejected", ue.message)
+	case errors.Is(err, onboard.ErrNoTemplate), errors.Is(err, onboard.ErrNoGateway):
+		httpx.Error(w, http.StatusConflict, "rejected", err.Error())
+	case errors.As(err, &apiErr):
+		if strings.Contains(apiErr.Data, "already exists") {
+			httpx.Error(w, http.StatusConflict, "rejected", "名称已被其他设备占用")
+			return
+		}
+		httpx.Error(w, http.StatusForbidden, "rejected", "监控中心拒绝了该操作，请检查账号对设备分组的权限")
+	default:
+		unavailable(w)
+	}
+}
+
+// audited 先写入操作意图再执行。审计不可用时操作不会发生。
+func (s *Server) audited(w http.ResponseWriter, rec audit.Record, action func() error) {
+	rec.AuditID, rec.Result = audit.NewID(), "requested"
+	if _, err := s.Audit.Append(rec); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "audit_unavailable", "审计服务异常，操作未执行")
+		return
+	}
+	err := action()
+	rec.Result = "success"
+	if err != nil {
+		rec.Result = "failed"
+	}
+	s.record(rec)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true, "auditId": rec.AuditID})
+}
+
+func (s *Server) findHost(ctx context.Context, c caller, id string) (*hostRow, error) {
+	missing := userError{http.StatusNotFound, "设备不存在或无权访问"}
+	if !onboard.IDPattern.MatchString(id) {
+		return nil, missing
+	}
+	var hosts []hostRow
+	err := s.Zabbix.Do(ctx, c.sess.ZabbixSession, "host.get", hostParams(map[string]any{"filter": map[string]any{"host": []string{id}}}), &hosts)
+	if err != nil {
+		return nil, err
+	}
+	if len(hosts) != 1 {
+		return nil, missing
+	}
+	return &hosts[0], nil
+}
+
+// regroup 用目标分组替换全部展示分组与待审核类分组，保留其余分组。
+func (s *Server) regroup(c caller, h *hostRow, groupID string) ([]map[string]string, error) {
+	if !slices.ContainsFunc(c.principal.Groups, func(g node.Group) bool { return g.ID == groupID }) {
+		return nil, userError{http.StatusBadRequest, "请选择有权限的设备分组"}
+	}
+	out := []map[string]string{{"groupid": groupID}}
+	for _, g := range h.Groups {
+		if g.ID == groupID || g.Name == onboard.GroupPending || g.Name == onboard.GroupDiscovered || slices.Contains(s.DisplayGroups, g.Name) {
+			continue
+		}
+		out = append(out, map[string]string{"groupid": g.ID})
+	}
+	return out, nil
+}
+
+type approveRequest struct {
+	Name     string `json:"name"`
+	GroupID  string `json:"groupId"`
+	Gateway  string `json:"gateway"`
+	Verified bool   `json:"verified"`
+}
+
+func (s *Server) approve(w http.ResponseWriter, r *http.Request, c caller) {
+	var in approveRequest
+	if err := httpx.Decode(w, r, &in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+		return
+	}
+	name := clean(in.Name, 128)
+	if name == "" || utf8.RuneCountInString(name) > 64 {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "设备别名应为 1 到 64 个字符")
+		return
+	}
+	if in.Gateway != "" && !onboard.IDPattern.MatchString(in.Gateway) {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "采集网关无效")
+		return
+	}
+	id, ctx, token := r.PathValue("id"), r.Context(), c.sess.ZabbixSession
+	s.audited(w, audit.Record{Event: "device.approve", Actor: c.principal.Username, Target: clean(id, 64), Detail: name}, func() error {
+		h, err := s.findHost(ctx, c, id)
+		if err != nil {
+			return err
+		}
+		if h.status() == "active" {
+			return userError{http.StatusConflict, "设备已接入，无需重复审核"}
+		}
+		groups, err := s.regroup(c, h, in.GroupID)
+		if err != nil {
+			return err
+		}
+		// 先建立网关依赖再启用，避免启用瞬间产生误报。
+		if err := onboard.LinkGateway(ctx, s.Zabbix, token, h.HostID, in.Gateway); err != nil {
+			return err
+		}
+		tags := slices.DeleteFunc(slices.Clone(h.Tags), func(t tag) bool { return t.Tag == "verified" || t.Tag == "gateway" })
+		if in.Verified {
+			tags = append(tags, tag{"verified", "yes"})
+		}
+		if in.Gateway != "" {
+			tags = append(tags, tag{"gateway", in.Gateway})
+		}
+		return s.Zabbix.Do(ctx, token, "host.update", map[string]any{
+			"hostid": h.HostID, "name": name, "status": 0, "groups": groups, "tags": tags}, nil)
+	})
+}
+
+func (s *Server) changeGroup(w http.ResponseWriter, r *http.Request, c caller) {
+	var in struct {
+		GroupID string `json:"groupId"`
+	}
+	if err := httpx.Decode(w, r, &in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+		return
+	}
+	id := r.PathValue("id")
+	s.audited(w, audit.Record{Event: "device.group", Actor: c.principal.Username, Target: clean(id, 64), Detail: clean(in.GroupID, 32)}, func() error {
+		h, err := s.findHost(r.Context(), c, id)
+		if err != nil {
+			return err
+		}
+		if h.status() == "pending" {
+			return userError{http.StatusConflict, "设备尚未审核"}
+		}
+		groups, err := s.regroup(c, h, in.GroupID)
+		if err != nil {
+			return err
+		}
+		return s.Zabbix.Do(r.Context(), c.sess.ZabbixSession, "host.update", map[string]any{"hostid": h.HostID, "groups": groups}, nil)
+	})
+}
+
+// revoke 停用主机：Zabbix 立即拒收其数据，面板不再展示，历史保留。
+func (s *Server) revoke(w http.ResponseWriter, r *http.Request, c caller) {
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if err := httpx.Decode(w, r, &in); err != nil || clean(in.Reason, 200) == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "请填写撤销原因")
+		return
+	}
+	id := r.PathValue("id")
+	s.audited(w, audit.Record{Event: "device.revoke", Actor: c.principal.Username, Target: clean(id, 64), Detail: clean(in.Reason, 200)}, func() error {
+		h, err := s.findHost(r.Context(), c, id)
+		if err != nil {
+			return err
+		}
+		return s.Zabbix.Do(r.Context(), c.sess.ZabbixSession, "host.update", map[string]any{"hostid": h.HostID, "status": 1}, nil)
+	})
+}
+
+// Maintenance 是一个维护期。
+type Maintenance struct {
+	ID       string    `json:"id"`
+	Reason   string    `json:"reason"`
+	StartsAt time.Time `json:"startsAt"`
+	EndsAt   time.Time `json:"endsAt"`
+	Nodes    []string  `json:"nodes"`
+}
+
+func (s *Server) listMaintenance(w http.ResponseWriter, r *http.Request, c caller) {
+	var rows []struct {
+		ID          string    `json:"maintenanceid"`
+		Name        string    `json:"name"`
+		Description string    `json:"description"`
+		Since       string    `json:"active_since"`
+		Till        string    `json:"active_till"`
+		Hosts       []hostRow `json:"hosts"`
+	}
+	err := s.Zabbix.Do(r.Context(), c.sess.ZabbixSession, "maintenance.get", map[string]any{
+		"output": []string{"maintenanceid", "name", "description", "active_since", "active_till"}, "selectHosts": []string{"name"}}, &rows)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	items := []Maintenance{}
+	for _, m := range rows {
+		since, _ := strconv.ParseInt(m.Since, 10, 64)
+		till, _ := strconv.ParseInt(m.Till, 10, 64)
+		if till <= s.Now().Unix() {
+			continue
+		}
+		reason := m.Description
+		if reason == "" {
+			reason = m.Name
+		}
+		item := Maintenance{ID: m.ID, Reason: reason, StartsAt: time.Unix(since, 0).UTC(), EndsAt: time.Unix(till, 0).UTC(), Nodes: []string{}}
+		for _, h := range m.Hosts {
+			item.Nodes = append(item.Nodes, h.Name)
+		}
+		items = append(items, item)
+	}
+	slices.SortFunc(items, func(a, b Maintenance) int { return a.EndsAt.Compare(b.EndsAt) })
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) createMaintenance(w http.ResponseWriter, r *http.Request, c caller) {
+	var in struct {
+		NodeIDs     []string `json:"nodeIds"`
+		DurationMin int      `json:"durationMin"`
+		Reason      string   `json:"reason"`
+	}
+	if err := httpx.Decode(w, r, &in); err != nil || len(in.NodeIDs) == 0 || len(in.NodeIDs) > 100 || clean(in.Reason, 200) == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "请选择 1 到 100 台设备并填写原因")
+		return
+	}
+	d := time.Duration(in.DurationMin) * time.Minute
+	if d < 5*time.Minute || d > maxMaintenance {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "维护时长应为 5 分钟到 7 天")
+		return
+	}
+	ctx, token := r.Context(), c.sess.ZabbixSession
+	s.audited(w, audit.Record{Event: "maintenance.create", Actor: c.principal.Username, Target: clean(strings.Join(in.NodeIDs, ","), 1000), Detail: clean(in.Reason, 200)}, func() error {
+		var hosts []hostRow
+		if err := s.Zabbix.Do(ctx, token, "host.get", map[string]any{"output": []string{"hostid", "host"}, "filter": map[string]any{"host": in.NodeIDs}}, &hosts); err != nil {
+			return err
+		}
+		if len(hosts) != len(in.NodeIDs) {
+			return userError{http.StatusNotFound, "部分设备不存在或无权访问"}
+		}
+		ids := make([]map[string]string, len(hosts))
+		for i, h := range hosts {
+			ids[i] = map[string]string{"hostid": h.HostID}
+		}
+		now := s.Now().Truncate(time.Minute)
+		return s.Zabbix.Do(ctx, token, "maintenance.create", map[string]any{
+			"name": "面板维护 " + now.UTC().Format("20060102-1504") + "-" + rand.Text()[:6], "description": clean(in.Reason, 200),
+			"active_since": now.Unix(), "active_till": now.Add(d).Unix(), "maintenance_type": 0, "hosts": ids,
+			"timeperiods": []map[string]any{{"timeperiod_type": 0, "start_date": now.Unix(), "period": int(d / time.Second)}},
+		}, nil)
+	})
+}
+
+func (s *Server) endMaintenance(w http.ResponseWriter, r *http.Request, c caller) {
+	id := r.PathValue("id")
+	if _, err := strconv.ParseUint(id, 10, 63); err != nil {
+		notFound(w)
+		return
+	}
+	ctx, token := r.Context(), c.sess.ZabbixSession
+	s.audited(w, audit.Record{Event: "maintenance.end", Actor: c.principal.Username, Target: id}, func() error {
+		var rows []struct {
+			Since string `json:"active_since"`
+		}
+		if err := s.Zabbix.Do(ctx, token, "maintenance.get", map[string]any{"output": []string{"active_since"}, "maintenanceids": id}, &rows); err != nil {
+			return err
+		}
+		if len(rows) != 1 {
+			return userError{http.StatusNotFound, "维护期不存在"}
+		}
+		since, _ := strconv.ParseInt(rows[0].Since, 10, 64)
+		// Zabbix 要求结束时间晚于开始时间，且按分钟生效。
+		till := max(s.Now().Truncate(time.Minute).Unix(), since+60)
+		return s.Zabbix.Do(ctx, token, "maintenance.update", map[string]any{"maintenanceid": id, "active_till": till}, nil)
+	})
+}
+
+func (s *Server) listAudit(w http.ResponseWriter, _ *http.Request, _ caller) {
+	records, err := s.Audit.Recent(2 * auditPageSize)
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "audit_unavailable", "审计服务异常")
+		return
+	}
+	type entry struct {
+		Time    time.Time `json:"time"`
+		AuditID string    `json:"auditId"`
+		Event   string    `json:"event"`
+		Actor   string    `json:"actor"`
+		Target  string    `json:"target"`
+		Ticket  string    `json:"ticket"`
+		Result  string    `json:"result"`
+		Detail  string    `json:"detail"`
+	}
+	items, seen := []entry{}, map[string]bool{}
+	for _, rec := range records {
+		// 意图与结果共用编号，只展示较新的结果。
+		if seen[rec.AuditID] || len(items) >= auditPageSize {
+			continue
+		}
+		seen[rec.AuditID] = true
+		items = append(items, entry{rec.Time, rec.AuditID, rec.Event, rec.Actor, rec.Target, rec.Ticket, rec.Result, rec.Detail})
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": items})
+}

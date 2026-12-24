@@ -1,0 +1,119 @@
+// provision 初始化监控中心，并按授权清单登记设备与访客。
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/KingStoning/tjvf/adapter/internal/config"
+	"github.com/KingStoning/tjvf/adapter/internal/provision"
+)
+
+const usage = `用法：
+  provision init                      初始化或校正监控中心，可重复执行
+  provision device --id ... --name ...  登记一台设备，凭据只输出一次
+  provision viewer --name ... --groups 旧固件,VPS  创建只读访客，密码从标准输入读取
+`
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	if err := run(os.Args[1:]); err != nil {
+		slog.Error("执行失败", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		fmt.Fprint(os.Stderr, usage)
+		return errors.New("缺少子命令")
+	}
+	var c config.Loader
+	url := c.String("ZABBIX_API_URL", "")
+	super := c.Secret("ZABBIX_ADMIN_PASSWORD")
+	runner := provision.NewRunner(url, 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	if args[0] == "init" {
+		cfg := provision.Config{
+			SuperPassword: super,
+			PanelAdmin:    c.String("PANEL_ADMIN_USER", "panel-admin"),
+			PanelPassword: c.Secret("PANEL_ADMIN_PASSWORD"),
+			DisplayGroups: c.List("DISPLAY_GROUPS", "旧固件,新固件,VPS"),
+			TemplateDir:   c.String("TEMPLATE_DIR", "/templates"),
+			TokenOut:      c.String("ZABBIX_TOKEN_FILE", ""),
+		}
+		if c.Optional("AGENT_ENROLL_PSK_FILE") != "" {
+			cfg.EnrollPSK = c.Secret("AGENT_ENROLL_PSK")
+		}
+		gateways, err := provision.ParseGateways(c.List("GATEWAYS", ""))
+		if err := errors.Join(c.Err(), err); err != nil {
+			return err
+		}
+		cfg.Gateways = gateways
+		return runner.Init(ctx, cfg)
+	}
+	if err := c.Err(); err != nil {
+		return err
+	}
+
+	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	switch args[0] {
+	case "device":
+		var d provision.Device
+		fs.StringVar(&d.ID, "id", "", "稳定设备 ID")
+		fs.StringVar(&d.Name, "name", "", "展示别名")
+		fs.StringVar(&d.Group, "group", "", "展示分组")
+		fs.StringVar(&d.Kind, "type", "collector", "collector、agent、snmpv3 或 ping")
+		fs.StringVar(&d.Gateway, "gateway", "", "所属采集网关 ID")
+		fs.StringVar(&d.GatewayAddr, "gateway-addr", "", "允许写入的网关地址，留空使用模板默认的内网范围")
+		fs.IntVar(&d.Interval, "interval", 60, "采样周期（秒）")
+		fs.StringVar(&d.Mount, "mount", "", "数据分区挂载点")
+		fs.StringVar(&d.Interface, "iface", "", "业务网卡")
+		fs.StringVar(&d.Address, "address", "", "SNMP 或可达性检查的地址")
+		fs.BoolVar(&d.Verified, "verified", false, "已完成实机核验")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if d.Name == "" {
+			d.Name = d.ID
+		}
+		if err := runner.Login(ctx, super); err != nil {
+			return err
+		}
+		defer runner.Logout(ctx)
+		creds, err := runner.AddDevice(ctx, d)
+		if err != nil {
+			return err
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		return enc.Encode(creds)
+	case "viewer":
+		name := fs.String("name", "", "用户名")
+		groups := fs.String("groups", "", "展示分组，逗号分隔")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		var password string
+		if _, err := fmt.Fscanln(os.Stdin, &password); err != nil {
+			return errors.New("请从标准输入提供初始密码")
+		}
+		if err := runner.Login(ctx, super); err != nil {
+			return err
+		}
+		defer runner.Logout(ctx)
+		return runner.AddViewer(ctx, *name, password, strings.Split(*groups, ","))
+	default:
+		fmt.Fprint(os.Stderr, usage)
+		return fmt.Errorf("未知子命令 %q", args[0])
+	}
+}

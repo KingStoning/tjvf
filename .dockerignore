@@ -1,0 +1,13 @@
+**
+!adapter/go.mod
+!adapter/cmd
+!adapter/internal
+!collector/gateway
+!templates
+!web
+!deploy/edge
+**/*_test.go
+**/node_modules
+**/dist
+**/bin
+web/.git*
