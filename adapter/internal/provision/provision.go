@@ -488,6 +488,10 @@ func (r *Runner) AddDevice(ctx context.Context, d Device) (*Credentials, error) 
 	if d.Interval < 10 || d.Interval > 3600 {
 		return nil, fmt.Errorf("采样周期应为 10 到 3600 秒")
 	}
+	// 网关心跳 45 秒判定中断。设备的 3 个周期须更长，否则网关故障时会先逐台误报失联。
+	if d.Gateway != "" && d.Interval < 20 {
+		return nil, fmt.Errorf("经网关采集时采样周期不能小于 20 秒")
+	}
 	if id, err := r.lookup(ctx, "host.get", "hostid", "host", d.ID); err != nil {
 		return nil, err
 	} else if id != "" {

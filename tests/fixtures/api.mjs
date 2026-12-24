@@ -88,6 +88,19 @@ export const SCENARIOS = {
 			name: device.name,
 		})),
 	}),
+	/** 只含正常与失联两种状态，用于和原主题逐像素比较。 */
+	parity: (devices, now) => ({
+		devices: devices.map((device, index) =>
+			device.state === "offline"
+				? device
+				: {
+						...makeDevice(index + 100, now),
+						id: device.id,
+						name: device.name,
+						groups: device.groups,
+					},
+		),
+	}),
 	/** 已登记，尚未收到首次上报。 */
 	waiting: (devices) => ({
 		devices: devices.map((device) => ({

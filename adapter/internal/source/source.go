@@ -19,6 +19,7 @@ import (
 const (
 	idleAfter      = time.Minute      // 无人访问超过该时间后停止主动刷新
 	retryAfter     = 5 * time.Second  // 上游失败后的最短重试间隔
+	staleGrace     = 2 * time.Second  // 已有旧快照时，单个请求等待刷新的最长时间
 	archiveRecheck = 10 * time.Minute // 长期失联设备的最后上报时间复查间隔
 	problemLimit   = 1000
 )
@@ -121,10 +122,25 @@ func (s *Source) due(maxAge time.Duration) bool {
 }
 
 // Current 返回不超过 ttl 的快照。上游故障时返回最近一次成功的旧快照并标记 APIDown。
+// 已有旧快照时最多等待 staleGrace，上游卡住不会拖慢页面；刷新在后台继续。
 func (s *Source) Current(ctx context.Context) (*Snapshot, Status, error) {
 	s.lastAccess.Store(s.now().Unix())
+	late := false
 	if s.due(s.ttl) {
-		if err := s.refresh(ctx); err != nil && ctx.Err() != nil {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = s.refresh(context.WithoutCancel(ctx))
+		}()
+		var grace <-chan time.Time
+		if s.hasSnapshot() {
+			grace = time.After(staleGrace)
+		}
+		select {
+		case <-done:
+		case <-grace:
+			late = true
+		case <-ctx.Done():
 			return nil, Status{}, ctx.Err()
 		}
 	}
@@ -133,7 +149,13 @@ func (s *Source) Current(ctx context.Context) (*Snapshot, Status, error) {
 	if s.snap == nil {
 		return nil, Status{APIDown: true}, ErrNoData
 	}
-	return s.snap, Status{APIDown: s.failing, LastSuccessAt: s.snap.FetchedAt}, nil
+	return s.snap, Status{APIDown: s.failing || late, LastSuccessAt: s.snap.FetchedAt}, nil
+}
+
+func (s *Source) hasSnapshot() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.snap != nil
 }
 
 func (s *Source) refresh(ctx context.Context) error {

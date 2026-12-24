@@ -6,6 +6,7 @@ import (
 	"regexp"
 
 	"github.com/KingStoning/tjvf/adapter/internal/audit"
+	"github.com/KingStoning/tjvf/adapter/internal/authz"
 	"github.com/KingStoning/tjvf/adapter/internal/httpx"
 	"github.com/KingStoning/tjvf/adapter/internal/ops"
 )
@@ -34,7 +35,7 @@ func (s *Server) opsCheck(r *http.Request, c caller) (*ops.Policy, ops.Denial, b
 		slog.Error("运维入口策略无法读取，入口已禁用", "error", err)
 		policy = &ops.Policy{}
 	}
-	return policy, policy.Check(c.principal.Username, target, s.Now()), true, nil
+	return policy, policy.Check(c.principal.Username, c.principal.Role != authz.Admin, target, s.Now()), true, nil
 }
 
 func (s *Server) opsStatus(w http.ResponseWriter, r *http.Request, c caller) {

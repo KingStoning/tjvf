@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -32,6 +33,9 @@ var Methods = []string{
 }
 
 const maxRemembered = 2000
+
+// retryAfter 是上游故障后重新核验的最短间隔。
+const retryAfter = 5 * time.Second
 
 // API 是本包需要的 Zabbix 调用能力。
 type API interface {
@@ -54,11 +58,14 @@ type Server struct {
 	DisplayGroups []string
 	OpsPolicyPath string
 	// StaleFor 是 Zabbix 不可用时沿用上次核验结果的最长时间，0 表示不沿用。
-	StaleFor   time.Duration
-	LoginIP    *ratelimit.Limiter
-	LoginUser  *ratelimit.Limiter
-	Now        func() time.Time
-	remembered sync.Map // 会话指纹 -> remembered
+	StaleFor time.Duration
+	// VerifyTimeout 须短于适配服务等待本服务的时间，否则适配服务会先放弃，沿用结果不起作用。
+	VerifyTimeout time.Duration
+	LoginIP       *ratelimit.Limiter
+	LoginUser     *ratelimit.Limiter
+	Now           func() time.Time
+	remembered    sync.Map     // 会话指纹 -> remembered
+	downUntil     atomic.Int64 // 上游故障后短时间内直接沿用，避免每个请求都等到超时
 }
 
 type remembered struct {
@@ -190,6 +197,16 @@ func (s *Server) resolve(ctx context.Context, sess session.Session) (*authz.Prin
 	var hosts []struct {
 		Host string `json:"host"`
 	}
+	if s.Now().UnixNano() < s.downUntil.Load() {
+		if p := s.recall(fingerprint); p != nil {
+			return p, nil
+		}
+	}
+	if s.VerifyTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.VerifyTimeout)
+		defer cancel()
+	}
 	err := s.Zabbix.Batch(ctx, sess.ZabbixSession,
 		zabbix.Call{Method: "user.get", Out: &users, Params: map[string]any{
 			"output": []string{"userid", "username"}, "userids": sess.UserID, "selectRole": []string{"type"}}},
@@ -200,10 +217,9 @@ func (s *Server) resolve(ctx context.Context, sess session.Session) (*authz.Prin
 	)
 	switch {
 	case errors.Is(err, zabbix.ErrUnavailable):
-		if v, ok := s.remembered.Load(fingerprint); ok && s.Now().Sub(v.(remembered).at) < s.StaleFor {
-			p := v.(remembered).principal
-			p.Unverified = true
-			return &p, nil
+		s.downUntil.Store(s.Now().Add(retryAfter).UnixNano())
+		if p := s.recall(fingerprint); p != nil {
+			return p, nil
 		}
 		return nil, err
 	case err != nil:
@@ -229,8 +245,20 @@ func (s *Server) resolve(ctx context.Context, sess session.Session) (*authz.Prin
 	slices.SortFunc(p.Groups, func(a, b node.Group) int {
 		return slices.Index(s.DisplayGroups, a.Name) - slices.Index(s.DisplayGroups, b.Name)
 	})
+	s.downUntil.Store(0)
 	s.remember(fingerprint, p)
 	return &p, nil
+}
+
+// recall 返回故障前最近一次核验的结果，并标记为未经实时核验。
+func (s *Server) recall(key [32]byte) *authz.Principal {
+	v, ok := s.remembered.Load(key)
+	if !ok || s.Now().Sub(v.(remembered).at) >= s.StaleFor {
+		return nil
+	}
+	p := v.(remembered).principal
+	p.Unverified = true
+	return &p
 }
 
 func (s *Server) remember(key [32]byte, p authz.Principal) {

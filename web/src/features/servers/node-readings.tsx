@@ -15,7 +15,7 @@ export function StateMark({ state }: { state: Node["state"] }) {
 				aria-hidden="true"
 				className={cn("h-2 w-2 shrink-0 self-center rounded-full", dot)}
 			/>
-			<div className="flex min-w-[17px] items-center justify-center">
+			<div className="flex h-[18px] min-w-[17px] items-center justify-center">
 				<Icon aria-hidden="true" className={cn("size-3.5", color)} />
 			</div>
 		</>

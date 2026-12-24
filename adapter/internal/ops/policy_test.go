@@ -31,14 +31,15 @@ func TestCheck(t *testing.T) {
 		{"授权到期", "zhang", Target{"vps-01", []string{"VPS"}, true}, Expired},
 		{"分组授权", "li", old("demo-02", true), Allowed},
 		{"跨组", "li", Target{"vps-01", []string{"VPS"}, true}, NoGrant},
-		{"只读用户", "wang", old("demo-01", true), NoGrant},
+		{"不在名单", "wang", old("demo-01", true), NoGrant},
+		{"只读用户", "zhang", old("demo-01", true), ReadOnly},
 	}
 	for _, tc := range cases {
-		if got := policy().Check(tc.user, tc.target, now); got != tc.want {
+		if got := policy().Check(tc.user, tc.name == "只读用户", tc.target, now); got != tc.want {
 			t.Errorf("%s: got %q want %q", tc.name, got, tc.want)
 		}
 	}
-	if got := (&Policy{}).Check("zhang", old("demo-01", true), now); got != NotConfigured {
+	if got := (&Policy{}).Check("zhang", false, old("demo-01", true), now); got != NotConfigured {
 		t.Errorf("no portal: %q", got)
 	}
 }

@@ -86,7 +86,7 @@ func run() error {
 	srv := &identity.Server{
 		Zabbix: zabbix.New(zabbixURL, timeout, identity.Methods...), Sealer: sealer, Audit: log,
 		Site: identity.Site{Name: siteName, Description: siteDesc}, DisplayGroups: groups,
-		OpsPolicyPath: policy, StaleFor: staleFor, Now: time.Now,
+		OpsPolicyPath: policy, StaleFor: staleFor, VerifyTimeout: timeout / 2, Now: time.Now,
 		LoginIP: ratelimit.New(20, 20), LoginUser: ratelimit.New(6, 6),
 	}
 	return httpx.Serve(listen, srv.Handler())

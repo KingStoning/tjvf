@@ -35,6 +35,7 @@ type Denial string
 const (
 	Allowed       Denial = ""
 	NotConfigured Denial = "not_configured"
+	ReadOnly      Denial = "read_only_user"
 	NotVerified   Denial = "device_not_verified"
 	NoGrant       Denial = "no_grant"
 	Expired       Denial = "grant_expired"
@@ -73,10 +74,13 @@ func Load(path string) (*Policy, error) {
 	return &p, nil
 }
 
-// Check 判定用户能否打开设备的运维入口。
-func (p *Policy) Check(user string, t Target, now time.Time) Denial {
+// Check 判定用户能否打开设备的运维入口。只读用户一律拒绝，即使出现在授权名单中。
+func (p *Policy) Check(user string, readOnly bool, t Target, now time.Time) Denial {
 	if p.PortalURL == "" {
 		return NotConfigured
+	}
+	if readOnly {
+		return ReadOnly
 	}
 	result := NoGrant
 	for _, g := range p.Grants {

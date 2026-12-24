@@ -42,6 +42,7 @@ type fakeZabbix struct {
 	hosts    []*fakeHost
 	groups   map[string]string // ID -> 名称
 	down     bool
+	hang     bool
 	writes   []string
 	params   map[string]map[string]any
 	n        int
@@ -51,7 +52,11 @@ func (f *fakeZabbix) Do(ctx context.Context, token, method string, params, out a
 	return f.Batch(ctx, token, zabbix.Call{Method: method, Params: params, Out: out})
 }
 
-func (f *fakeZabbix) Batch(_ context.Context, token string, calls ...zabbix.Call) error {
+func (f *fakeZabbix) Batch(ctx context.Context, token string, calls ...zabbix.Call) error {
+	if f.hang {
+		<-ctx.Done()
+		return zabbix.ErrUnavailable
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.down {
@@ -428,6 +433,25 @@ func TestStaleFallbackIsReadOnlyAndBounded(t *testing.T) {
 	}
 }
 
+func TestHangingUpstreamFallsBackBeforeCallerGivesUp(t *testing.T) {
+	e := setup(t)
+	e.srv.VerifyTimeout = 50 * time.Millisecond
+	a := e.login("admin", "Right-Pass-1")
+	e.zbx.hang = true
+	for i, limit := range []time.Duration{time.Second, 40 * time.Millisecond} {
+		started := time.Now()
+		code, body := a.do("GET", "/internal/v1/principal", nil)
+		if took := time.Since(started); code != 200 || body["unverified"] != true || took > limit {
+			t.Errorf("request %d: %d %v after %s", i, code, body["unverified"], took)
+		}
+	}
+	e.zbx.hang = false
+	e.now = e.now.Add(retryAfter)
+	if code, body := a.do("GET", "/internal/v1/principal", nil); code != 200 || body["unverified"] == true {
+		t.Errorf("recovery must verify again: %d %v", code, body)
+	}
+}
+
 func TestLogoutRevokesUpstreamSession(t *testing.T) {
 	e := setup(t)
 	c := e.login("viewer", "Right-Pass-2")
@@ -550,7 +574,8 @@ func (e *env) writePolicy(body string) {
 
 func TestOpsEntry(t *testing.T) {
 	e := setup(t)
-	v := e.login("viewer", "Right-Pass-2")
+	v := e.login("admin", "Right-Pass-1")
+	readOnly := e.login("viewer", "Right-Pass-2")
 	other := e.login("vps", "Right-Pass-3")
 	available := func(c *client, id string) string {
 		code, body := c.do("GET", "/api/v1/ops/nodes/"+id, nil)
@@ -560,7 +585,7 @@ func TestOpsEntry(t *testing.T) {
 		return c.do("POST", "/api/v1/ops/nodes/"+id+"/sessions", obj{"ticket": ticket})
 	}
 	grant := func(until time.Time) string {
-		return fmt.Sprintf(`{"portalUrl":"https://bastion.example/connect?asset={nodeId}&ref={auditId}","grants":[{"user":"viewer","nodes":["old-01"],"expiresAt":%q}]}`, until.Format(time.RFC3339))
+		return fmt.Sprintf(`{"portalUrl":"https://bastion.example/connect?asset={nodeId}&ref={auditId}","grants":[{"user":"admin","nodes":["old-01"],"expiresAt":%[1]q},{"user":"viewer","nodes":["old-01"],"expiresAt":%[1]q}]}`, until.Format(time.RFC3339))
 	}
 	if got := available(v, "old-01"); got != "200 false" {
 		t.Errorf("no ops system configured: %s", got)
@@ -568,6 +593,10 @@ func TestOpsEntry(t *testing.T) {
 	e.writePolicy(grant(e.now.Add(time.Hour)))
 	if got := available(v, "old-01"); got != "200 true" {
 		t.Errorf("granted: %s", got)
+	}
+	// 只读用户即使在授权名单中也不能使用。
+	if code, _ := open(readOnly, "old-01", "OPS-1000"); code != 403 || available(readOnly, "old-01") != "200 false" {
+		t.Errorf("read-only user: %d", code)
 	}
 	// 跨组访问与不存在的设备不可区分。
 	if a, b := available(other, "old-01"), available(other, "ghost"); a != b || !strings.HasPrefix(a, "404") {
