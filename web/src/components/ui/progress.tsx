@@ -1,3 +1,4 @@
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
 import * as ProgressPrimitive from "@radix-ui/react-progress";
 import * as React from "react";
 import { cn } from "@/lib/utils";
@@ -10,6 +11,7 @@ const Progress = React.forwardRef<
 >(({ className, value, indicatorClassName, ...props }, ref) => (
 	<ProgressPrimitive.Root
 		ref={ref}
+		value={value}
 		className={cn(
 			"relative h-4 w-full overflow-hidden rounded-full bg-secondary",
 			className,

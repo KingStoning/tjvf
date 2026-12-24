@@ -1,6 +1,5 @@
-"use client";
-
-import { Home, Moon, Sun, SunMoon } from "lucide-react";
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
+import { Bell, Home, Moon, Sun, SunMoon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -13,22 +12,21 @@ import {
 	CommandList,
 	CommandSeparator,
 } from "@/components/ui/command";
+import { STATE_META } from "@/features/servers/node-state";
 import { useCommand } from "@/hooks/use-command";
+import { useNodes } from "@/hooks/use-monitoring";
 import { useTheme } from "@/hooks/use-theme";
-import { useWebSocketContext } from "@/hooks/use-websocket-context";
-import { saveMainPageScrollPosition } from "@/lib/navigation";
-import { formatNezhaInfo } from "@/lib/utils";
+import { useOpenNode } from "@/lib/navigation";
+import { cn } from "@/lib/utils";
 
 export function DashCommand() {
 	const { isOpen, closeCommand, toggleCommand } = useCommand();
 	const [search, setSearch] = useState("");
 	const navigate = useNavigate();
+	const openNode = useOpenNode();
 	const { t } = useTranslation();
 	const { setTheme } = useTheme();
-
-	const { lastData, connected } = useWebSocketContext();
-
-	const nezhaWsData = lastData;
+	const { data } = useNodes();
 
 	useEffect(() => {
 		const down = (e: KeyboardEvent) => {
@@ -37,95 +35,93 @@ export function DashCommand() {
 				toggleCommand();
 			}
 		};
-
 		document.addEventListener("keydown", down);
 		return () => document.removeEventListener("keydown", down);
 	}, [toggleCommand]);
 
 	const shortcuts = useMemo(
-		() =>
-			[
-				{
-					keywords: ["home", "homepage"],
-					icon: <Home />,
-					label: t("Home"),
-					action: () => navigate("/"),
-				},
-				{
-					keywords: ["light", "theme", "lightmode"],
-					icon: <Sun />,
-					label: t("ToggleLightMode"),
-					action: () => setTheme("light"),
-				},
-				{
-					keywords: ["dark", "theme", "darkmode"],
-					icon: <Moon />,
-					label: t("ToggleDarkMode"),
-					action: () => setTheme("dark"),
-				},
-				{
-					keywords: ["system", "theme", "systemmode"],
-					icon: <SunMoon />,
-					label: t("ToggleSystemMode"),
-					action: () => setTheme("system"),
-				},
-			].map((item) => ({
-				...item,
-				value: `${item.keywords.join(" ")} ${item.label}`,
-			})),
+		() => [
+			{
+				keywords: ["home"],
+				icon: <Home />,
+				label: t("command.home"),
+				action: () => navigate("/"),
+			},
+			{
+				keywords: ["alerts"],
+				icon: <Bell />,
+				label: t("alerts.title"),
+				action: () => navigate("/alerts"),
+			},
+			{
+				keywords: ["light", "theme"],
+				icon: <Sun />,
+				label: t("command.light"),
+				action: () => setTheme("light"),
+			},
+			{
+				keywords: ["dark", "theme"],
+				icon: <Moon />,
+				label: t("command.dark"),
+				action: () => setTheme("dark"),
+			},
+			{
+				keywords: ["system", "theme"],
+				icon: <SunMoon />,
+				label: t("command.system"),
+				action: () => setTheme("system"),
+			},
+		],
 		[navigate, setTheme, t],
 	);
 
-	const serverCommands = useMemo(() => {
-		if (!isOpen || !nezhaWsData) return [];
-
-		return (nezhaWsData.servers ?? []).map((server) => ({
-			id: server.id,
-			name: server.name,
-			online: formatNezhaInfo(nezhaWsData.now, server).online,
-		}));
-	}, [isOpen, nezhaWsData]);
-
-	if (!connected || !nezhaWsData) return null;
-
 	return (
-		<CommandDialog open={isOpen} onOpenChange={closeCommand}>
+		<CommandDialog
+			title={t("command.title")}
+			open={isOpen}
+			onOpenChange={closeCommand}
+		>
 			<CommandInput
-				placeholder={t("TypeCommand")}
+				placeholder={t("command.placeholder")}
 				value={search}
 				onValueChange={setSearch}
 			/>
 			<CommandList className="border-t">
-				<CommandEmpty>{t("NoResults")}</CommandEmpty>
-				{serverCommands.length > 0 && (
-					<CommandGroup heading={t("Servers")}>
-						{serverCommands.map((server) => (
+				<CommandEmpty>{t("command.empty")}</CommandEmpty>
+				{isOpen && data && data.items.length > 0 && (
+					<CommandGroup heading={t("command.devices")}>
+						{data.items.map((node) => (
 							<CommandItem
-								key={server.id}
-								value={server.name}
+								key={node.id}
+								value={node.id}
+								keywords={[node.name]}
 								onSelect={() => {
-									saveMainPageScrollPosition();
-									navigate(`/server/${server.id}`);
+									openNode(node.id);
 									closeCommand();
 								}}
 							>
-								{server.online ? (
-									<span className="h-2 w-2 shrink-0 rounded-full bg-green-500 self-center" />
-								) : (
-									<span className="h-2 w-2 shrink-0 rounded-full bg-red-500 self-center" />
-								)}
-								<span>{server.name}</span>
+								<span
+									aria-hidden="true"
+									className={cn(
+										"h-2 w-2 shrink-0 self-center rounded-full",
+										STATE_META[node.state].dot,
+									)}
+								/>
+								<span className="min-w-0 truncate">{node.name}</span>
+								<span className="ml-auto shrink-0 text-muted-foreground">
+									{t(`state.${node.state}`)}
+								</span>
 							</CommandItem>
 						))}
 					</CommandGroup>
 				)}
 				<CommandSeparator />
-
-				<CommandGroup heading={t("Shortcuts")}>
+				<CommandGroup heading={t("command.shortcuts")}>
 					{shortcuts.map((item) => (
 						<CommandItem
 							key={item.label}
-							value={item.value}
+							value={item.label}
+							keywords={item.keywords}
 							onSelect={() => {
 								item.action();
 								closeCommand();

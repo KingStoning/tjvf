@@ -1,41 +1,19 @@
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
 import React from "react";
 
 import ErrorPage from "../pages/ErrorPage";
 
-interface Props {
-	children: React.ReactNode;
-}
+export default class ErrorBoundary extends React.Component<
+	{ children: React.ReactNode },
+	{ hasError: boolean }
+> {
+	state = { hasError: false };
 
-interface State {
-	hasError: boolean;
-	error?: Error;
-}
-
-class ErrorBoundary extends React.Component<Props, State> {
-	constructor(props: Props) {
-		super(props);
-		this.state = { hasError: false };
-	}
-
-	static getDerivedStateFromError(error: Error): State {
-		return {
-			hasError: true,
-			error,
-		};
+	static getDerivedStateFromError() {
+		return { hasError: true };
 	}
 
 	render() {
-		if (this.state.hasError) {
-			return (
-				<ErrorPage
-					code={500}
-					message={this.state.error?.message || "应用程序发生错误"}
-				/>
-			);
-		}
-
-		return this.props.children;
+		return this.state.hasError ? <ErrorPage /> : this.props.children;
 	}
 }
-
-export default ErrorBoundary;

@@ -1,17 +1,23 @@
 {
-	"name": "Nezha Monitoring",
-	"short_name": "Nezha Monitoring",
+	"name": "设备监控",
+	"short_name": "设备监控",
+	"lang": "zh-CN",
 	"icons": [
 		{
-			"src": "/android-chrome-192x192.png",
+			"src": "/icon-192.png",
 			"sizes": "192x192",
 			"type": "image/png",
-			"purpose": "any maskable"
+			"purpose": "any"
+		},
+		{
+			"src": "/icon-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any"
 		}
 	],
 	"theme_color": "hsl(0 0% 98%)",
 	"background_color": "hsl(0 0% 98%)",
 	"start_url": "/",
-	"display": "standalone",
-	"orientation": "portrait"
+	"display": "standalone"
 }

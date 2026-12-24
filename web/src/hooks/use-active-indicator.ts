@@ -1,3 +1,4 @@
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 type ActiveIndicator = {
@@ -8,9 +9,9 @@ type ActiveIndicator = {
 	shouldAnimate: boolean;
 };
 
-export function useActiveIndicator<T>(items: T[], activeItem: T) {
+export function useActiveIndicator<T>(items: readonly T[], activeItem: T) {
 	const containerRef = useRef<HTMLDivElement>(null);
-	const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
+	const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 	const hasMeasuredRef = useRef(false);
 	const shouldAnimateNextRef = useRef(false);
 	const [indicator, setIndicator] = useState<ActiveIndicator | null>(null);
@@ -20,7 +21,7 @@ export function useActiveIndicator<T>(items: T[], activeItem: T) {
 	}, []);
 
 	const setItemRef = useCallback(
-		(index: number) => (node: HTMLDivElement | null) => {
+		(index: number) => (node: HTMLButtonElement | null) => {
 			itemRefs.current[index] = node;
 		},
 		[],

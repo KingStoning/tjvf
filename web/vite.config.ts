@@ -1,7 +1,8 @@
-import { execSync } from "node:child_process";
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { version } from "./package.json";
 
 // Node ≥25 默认启用实验性 webstorage：其全局 localStorage 在无有效存储文件时
 // 会遮蔽 jsdom 注入的同名全局（localStorage.clear 变为非函数）。测试 worker
@@ -13,15 +14,9 @@ process.env.NODE_OPTIONS = [
 	.filter(Boolean)
 	.join(" ");
 
-// Get git commit hash
-const getGitHash = () => {
-	try {
-		return execSync("git rev-parse --short HEAD").toString().trim();
-	} catch (e) {
-		console.log(e);
-		return "unknown";
-	}
-};
+// 本地开发时接口的地址。生产环境由入口代理统一转发。
+const adapter = process.env.ADAPTER_URL ?? "http://127.0.0.1:8080";
+const identity = process.env.IDENTITY_URL ?? adapter;
 
 const getVendorChunkName = (moduleId: string) => {
 	const normalizedId = moduleId.replace(/\\/g, "/");
@@ -43,7 +38,7 @@ const getVendorChunkName = (moduleId: string) => {
 export default defineConfig({
 	base: "/",
 	define: {
-		"import.meta.env.VITE_GIT_HASH": JSON.stringify(getGitHash()),
+		"import.meta.env.VITE_APP_VERSION": JSON.stringify(version),
 	},
 	plugins: [react()],
 	resolve: {
@@ -53,15 +48,9 @@ export default defineConfig({
 	},
 	server: {
 		proxy: {
-			"/api/v1/ws/server": {
-				target: "ws://localhost:8008",
-				changeOrigin: true,
-				ws: true,
-			},
-			"/api/v1/": {
-				target: "http://localhost:8008",
-				changeOrigin: true,
-			},
+			"/api/v1/nodes": adapter,
+			"/api/v1/alerts": adapter,
+			"/api/v1/": identity,
 		},
 		headers: {
 			"Cache-Control": "no-store",
@@ -96,7 +85,7 @@ export default defineConfig({
 				"src/test/**",
 				"src/types/**",
 				"src/main.tsx",
-				"src/i18n.js",
+				"src/i18n.ts",
 				"src/vite-env.d.ts",
 			],
 		},

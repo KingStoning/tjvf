@@ -1,37 +1,37 @@
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { useRuntimeConfig } from "@/lib/runtime-config";
 import { cn } from "@/lib/utils";
 
 // Shared critical styles live in index.html so these placeholders also render
 // before the application bundle arrives on a direct /server/:id visit.
 const ROWS = [
-	[48, 76, 55, 50, 58, 58, 50],
-	[120, 190],
-	[145, 95, 95],
-	[145, 145],
+	[48, 70, 48, 48, 150],
+	[190, 100],
 ];
 
 export function ServerDetailChartLoading() {
 	const { t } = useTranslation();
-	const { backgroundImage } = useRuntimeConfig();
 	return (
 		<div
 			role="status"
-			aria-label={t("serviceTracker.loading")}
+			aria-label={t("loading")}
 			aria-busy="true"
-			className={cn(
-				"detail-skeleton detail-chart-loading",
-				backgroundImage && "detail-transparent",
-			)}
+			className="detail-skeleton detail-chart-loading"
 		>
 			<div aria-hidden="true">
 				<div className="detail-period">
 					<span className="detail-bar" />
 				</div>
 				<div className="detail-chart-grid">
-					{[0, 1, 2, 3, 4, 5].map((index) => (
-						<div key={index} className="detail-chart-card">
+					{[0, 1, 2, 3, 4].map((index) => (
+						<div
+							key={index}
+							className={cn(
+								"detail-chart-card",
+								index === 3 && "detail-chart-wide",
+							)}
+						>
 							<div className="detail-chart-title">
 								<span className="detail-bar" />
 								<span className="detail-bar" />
@@ -61,18 +61,11 @@ export function ServerDetailChartLoading() {
 export function ServerDetailLoading() {
 	const navigate = useNavigate();
 	const { t } = useTranslation();
-	const { backgroundImage } = useRuntimeConfig();
 	return (
-		<div
-			className={cn(
-				"detail-skeleton detail-summary",
-				backgroundImage && "detail-summary-background",
-			)}
-			aria-busy="true"
-		>
+		<div className="detail-skeleton detail-summary" aria-busy="true">
 			<button
 				type="button"
-				aria-label={t("Home")}
+				aria-label={t("error.backToHome")}
 				onClick={() => navigate("/")}
 				className="detail-name"
 			>

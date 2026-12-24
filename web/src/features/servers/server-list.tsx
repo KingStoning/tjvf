@@ -1,40 +1,58 @@
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
+import { useTranslation } from "react-i18next";
 import ServerCard from "@/components/ServerCard";
 import ServerCardInline from "@/components/ServerCardInline";
-import type { NezhaServer } from "@/types/nezha-api";
-import { ServerEmptyState } from "./server-states";
+import { Button } from "@/components/ui/button";
+import type { Node } from "@/types/api";
+import { EmptyState } from "./server-states";
 
 export function ServerList({
-	hasServers,
-	filteredServers,
+	nodes,
 	inline,
 	now,
+	onClearFilters,
 }: {
-	hasServers: boolean;
-	filteredServers: NezhaServer[];
-	inline: string;
+	nodes: Node[];
+	inline: boolean;
 	now: number;
+	onClearFilters: () => void;
 }) {
-	return !hasServers ? (
-		<ServerEmptyState />
-	) : filteredServers.length > 0 ? (
-		inline === "1" ? (
-			<section className="flex flex-col gap-2 overflow-x-scroll p-px scrollbar-hidden mt-6 server-inline-list">
-				{filteredServers.map((serverInfo) => (
-					<ServerCardInline
-						key={serverInfo.id}
-						now={now}
-						serverInfo={serverInfo}
-					/>
-				))}
-			</section>
-		) : (
-			<section className="grid grid-cols-1 gap-2 md:grid-cols-2 mt-6 server-card-list">
-				{filteredServers.map((serverInfo) => (
-					<ServerCard key={serverInfo.id} now={now} serverInfo={serverInfo} />
-				))}
-			</section>
-		)
-	) : (
-		<ServerEmptyState filtered />
+	const { t } = useTranslation();
+	if (nodes.length === 0) {
+		return (
+			<EmptyState
+				kind="noMatch"
+				action={
+					<Button
+						variant="outline"
+						size="sm"
+						className="mt-2"
+						onClick={onClearFilters}
+					>
+						{t("empty.noMatch.clear")}
+					</Button>
+				}
+			/>
+		);
+	}
+	return (
+		<>
+			{nodes.every((node) => node.state === "pending") && (
+				<EmptyState kind="waiting" className="min-h-0" />
+			)}
+			{inline ? (
+				<section className="scrollbar-hidden mt-6 flex flex-col gap-2 overflow-x-scroll p-px server-inline-list">
+					{nodes.map((node) => (
+						<ServerCardInline key={node.id} now={now} node={node} />
+					))}
+				</section>
+			) : (
+				<section className="mt-6 grid grid-cols-1 gap-2 md:grid-cols-2 server-card-list">
+					{nodes.map((node) => (
+						<ServerCard key={node.id} now={now} node={node} />
+					))}
+				</section>
+			)}
+		</>
 	);
 }

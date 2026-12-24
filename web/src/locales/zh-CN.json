@@ -1,0 +1,339 @@
+{
+	"brand": {
+		"name": "设备监控",
+		"description": "轻量设备监控平台"
+	},
+	"loading": "正在加载…",
+	"refresh": "立即刷新",
+	"close": "关闭",
+	"cancel": "取消",
+	"listSeparator": "、",
+	"language": {
+		"label": "切换语言",
+		"zh-CN": "简体中文",
+		"en-US": "English"
+	},
+	"theme": {
+		"label": "切换主题",
+		"light": "亮色",
+		"dark": "暗色",
+		"system": "跟随系统"
+	},
+	"time": {
+		"day_other": "{{count}} 天",
+		"hour_other": "{{count}} 小时",
+		"minute_other": "{{count}} 分钟",
+		"underMinute": "不到 1 分钟"
+	},
+	"state": {
+		"all": "全部状态",
+		"online": "正常",
+		"delayed": "延迟",
+		"offline": "失联",
+		"source_error": "采集异常",
+		"pending": "待接入",
+		"reachable": "可达"
+	},
+	"stateHint": {
+		"online": "按时上报",
+		"delayed": "超过 {{late}} 秒没有上报，满 {{lost}} 秒将标为失联",
+		"offline": "超过 {{lost}} 秒没有收到有效上报",
+		"source_error": "采集网关或监控中心故障，设备实际状态未知，下方读数为故障前的数据",
+		"pending": "设备已登记，还没有收到第一次上报",
+		"reachable": "只检查网络能否连通，没有性能数据"
+	},
+	"metric": {
+		"cpu": "CPU",
+		"mem": "内存",
+		"disk": "磁盘",
+		"up": "上行",
+		"down": "下行",
+		"network": "网络",
+		"uptime": "运行时间",
+		"estimated": "估算",
+		"estimatedHint": "估算值"
+	},
+	"disk": {
+		"readonly": "只读",
+		"missing": "未挂载",
+		"error": "读取失败",
+		"unknown": "未知",
+		"available": "可用 {{size}}"
+	},
+	"overview": {
+		"title": "概览",
+		"updatedAt": "数据更新于",
+		"total": "设备总数",
+		"online": "正常设备",
+		"offline": "失联设备",
+		"others_other": "其他 {{count}}",
+		"network": "网络",
+		"networkHint": "当前速率合计"
+	},
+	"attention": {
+		"title": "需要关注的设备",
+		"count_other": "{{count}} 项需要关注",
+		"offline": "失联 {{duration}}",
+		"disk": "磁盘 {{value}}%",
+		"mem": "内存 {{value}}%"
+	},
+	"source": {
+		"unreachable": "无法连接监控服务，当前显示的是上次成功获取的数据",
+		"affected": "（受影响：{{names}}）"
+	},
+	"group": {
+		"label": "分组",
+		"all": "全部"
+	},
+	"filter": {
+		"search": "搜索设备",
+		"searchLabel": "按别名或设备编号搜索",
+		"searchPlaceholder": "输入别名或设备编号",
+		"clear": "清除搜索内容",
+		"status": "按状态筛选",
+		"inline": "列表视图"
+	},
+	"sort": {
+		"label": "排序",
+		"metric": "排序方式",
+		"toAsc": "改为升序",
+		"toDesc": "改为降序",
+		"types": {
+			"default": "默认",
+			"name": "名称",
+			"uptime": "运行时间",
+			"cpu": "CPU",
+			"mem": "内存",
+			"disk": "磁盘",
+			"up": "上行",
+			"down": "下行"
+		}
+	},
+	"node": {
+		"running": "运行 {{duration}}",
+		"reportedAgo": "{{duration}}前上报",
+		"ago": "{{duration}}前",
+		"dataAt": "{{time}} 的数据",
+		"waiting": "等待首次上报",
+		"pingOnly": "仅检查网络",
+		"maintenance": "维护中",
+		"lastReport": "最近上报",
+		"never": "尚未上报"
+	},
+	"empty": {
+		"unauthorized": {
+			"title": "没有可查看的设备",
+			"description": "当前账号还没有获得任何设备分组的授权，请联系管理员。"
+		},
+		"noMatch": {
+			"title": "没有符合条件的设备",
+			"description": "换个关键词，或清除分组、状态与搜索条件后再看。",
+			"clear": "清除筛选条件"
+		},
+		"waiting": {
+			"title": "正在等待首次数据",
+			"description": "设备已登记，收到第一次上报后会自动显示读数。"
+		},
+		"upstream": {
+			"title": "暂时无法获取监控数据",
+			"description": "监控服务没有响应，设备本身不一定有故障。页面会自动重试。"
+		}
+	},
+	"detail": {
+		"back": "返回",
+		"state": "状态",
+		"interval": "采样周期",
+		"dataDisk": "数据盘",
+		"meaning": "状态说明",
+		"notFound": "设备不存在，或当前账号无权查看",
+		"tabs": {
+			"label": "设备信息",
+			"detail": "详情",
+			"alerts": "告警"
+		}
+	},
+	"chart": {
+		"range": "时间范围",
+		"ranges": {
+			"1h": "1 小时",
+			"24h": "24 小时",
+			"7d": "7 天"
+		},
+		"noData": "该时段没有数据",
+		"gap": "无数据",
+		"pending": "收到第一次上报后，这里会显示性能曲线。",
+		"reachableOnly": "这台设备只检查网络能否连通，没有性能曲线。"
+	},
+	"sampling": {
+		"title": "采样情况",
+		"metric": "指标",
+		"interval": "周期",
+		"latest": "最近采样",
+		"gaps": "数据缺口",
+		"seconds_other": "{{count}} 秒",
+		"noGap": "无",
+		"gapSummary_other": "{{count}} 处，共 {{duration}}",
+		"table": "查看数据表",
+		"time": "采样时间",
+		"raw": "全部采样值，最新的在前。",
+		"reduced": "采样较多，已压缩为最多 600 个点，最高值、最低值和缺口都保留。"
+	},
+	"alerts": {
+		"title": "告警",
+		"none": "没有告警",
+		"active": "未恢复",
+		"resolved": "已恢复",
+		"activeSince": "{{time}} 开始，已持续 {{duration}}",
+		"resolvedAfter": "{{time}} 开始，持续 {{duration}}",
+		"suppressed": "维护期内，未发通知",
+		"severityLabel": "按严重程度筛选",
+		"allSeverities": "全部级别",
+		"event": {
+			"device_lost": "设备失联",
+			"disk_full": "数据盘空间不足",
+			"gateway_lost": "采集网关失联"
+		},
+		"severity": {
+			"unclassified": "未分级",
+			"info": "信息",
+			"warning": "警告",
+			"average": "一般严重",
+			"high": "严重",
+			"disaster": "灾难"
+		}
+	},
+	"ops": {
+		"entry": "运维入口",
+		"title": "对 {{name}} 进行运维",
+		"description": "登记工单后前往独立的运维系统，在那里登录并完成多因素验证。本面板不保存设备密钥，也不经手终端内容。",
+		"ticket": "工单编号",
+		"ticketPlaceholder": "例如 OPS-2026-0101",
+		"submit": "登记并获取入口",
+		"auditId": "审计编号",
+		"open": "前往运维系统"
+	},
+	"auth": {
+		"title": "登录",
+		"username": "用户名",
+		"password": "密码",
+		"submit": "登录",
+		"submitting": "正在登录…",
+		"hint": "账号由管理员分配。连续输错会暂时锁定。",
+		"logout": "退出",
+		"logoutFailed": "退出失败，请稍后重试"
+	},
+	"admin": {
+		"title": "管理",
+		"actions": "操作",
+		"reason": "原因",
+		"save": "保存",
+		"saved": "已完成",
+		"staleList": "列表刷新失败，显示的是之前的内容：{{reason}}",
+		"tabs": {
+			"devices": "设备",
+			"maintenance": "维护期",
+			"audit": "审计"
+		},
+		"devices": {
+			"none": "还没有设备",
+			"name": "设备",
+			"alias": "别名",
+			"status": "接入状态",
+			"statuses": {
+				"pending": "待审核",
+				"active": "已接入",
+				"revoked": "已撤销"
+			},
+			"gateway": "采集网关",
+			"gatewayHint": "网关故障时，经它上报的设备会显示为采集异常，不会逐台通知失联。",
+			"direct": "直连监控中心",
+			"verified": "运维核验",
+			"yes": "已核验",
+			"no": "未核验",
+			"chooseGroup": "请选择分组",
+			"approve": "审核通过",
+			"group": "调整分组",
+			"revoke": "撤销",
+			"approveTitle": "审核设备 {{id}}",
+			"approveHint": "通过后开始接收这台设备的数据，并对所选分组的用户可见。",
+			"verifiedLabel": "已完成运维核验",
+			"verifiedHint": "已确认型号、恢复方式和管理授权。未核验的设备不开放运维入口。",
+			"groupTitle": "调整 {{name}} 的分组",
+			"groupHint": "只有新分组的授权用户能看到这台设备。",
+			"revokeTitle": "撤销 {{name}}",
+			"revokeHint": "撤销后立即拒收这台设备的数据，并从面板移除。历史数据保留，可重新审核接入。"
+		},
+		"maintenance": {
+			"hint": "维护期内继续采集数据，但不发送告警通知。",
+			"none": "没有维护期",
+			"create": "新建维护期",
+			"createHint": "从现在开始生效，到期自动结束。",
+			"start": "开始维护",
+			"devices": "设备",
+			"period": "起止时间",
+			"choose": "选择设备（已选 {{count}} 台）",
+			"duration": "时长",
+			"end": "提前结束",
+			"ended": "已结束",
+			"endTitle": "提前结束维护期",
+			"endHint": "结束后立即恢复告警通知。"
+		},
+		"audit": {
+			"none": "还没有审计记录",
+			"time": "时间",
+			"actor": "操作者",
+			"event": "操作",
+			"target": "对象",
+			"result": "结果",
+			"detail": "说明与编号",
+			"ticket": "工单 {{ticket}}",
+			"events": {
+				"login": "登录",
+				"logout": "退出",
+				"device": {
+					"approve": "审核设备",
+					"group": "调整分组",
+					"revoke": "撤销设备"
+				},
+				"maintenance": {
+					"create": "新建维护期",
+					"end": "结束维护期"
+				},
+				"ops": {
+					"open": "打开运维入口"
+				}
+			},
+			"results": {
+				"requested": "结果未知",
+				"success": "成功",
+				"denied": "已拒绝",
+				"failed": "失败"
+			}
+		}
+	},
+	"command": {
+		"title": "搜索与快捷操作",
+		"placeholder": "搜索设备或操作",
+		"empty": "没有找到",
+		"devices": "设备",
+		"shortcuts": "快捷操作",
+		"home": "回到首页",
+		"light": "切换到亮色主题",
+		"dark": "切换到暗色主题",
+		"system": "主题跟随系统"
+	},
+	"footer": {
+		"themeBy": "界面基于 "
+	},
+	"error": {
+		"network": "无法连接监控服务，请检查网络后重试",
+		"retry": "重试",
+		"reloadPage": "刷新页面",
+		"sectionFailed": "这部分内容加载失败",
+		"detailPageFailed": "设备详情加载失败",
+		"somethingWentWrong": "页面出错了",
+		"pageNotFound": "页面不存在",
+		"backToHome": "返回首页"
+	},
+	"errorCode": {}
+}

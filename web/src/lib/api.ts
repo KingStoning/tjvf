@@ -1,0 +1,144 @@
+import { isUnauthorizedError, requestJson } from "@/lib/http";
+import type {
+	AdminDevices,
+	AlertPage,
+	AuditRecord,
+	History,
+	HistoryMetric,
+	HistoryRange,
+	Maintenance,
+	Node,
+	NodeDetail,
+	NodePage,
+	Session,
+	Site,
+	SourceHealth,
+} from "@/types/api";
+
+const BASE = "/api/v1";
+const PAGE_SIZE = 100;
+const MAX_PAGES = 50;
+
+/** 会话的 CSRF 令牌只保存在内存中，随会话更新。 */
+let csrfToken = "";
+
+function get<T>(path: string, signal?: AbortSignal) {
+	return requestJson<T>(BASE + path, { signal, cache: "no-store" });
+}
+
+function post<T>(path: string, body: unknown = {}) {
+	return requestJson<T>(BASE + path, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+		body: JSON.stringify(body),
+	});
+}
+
+function remember(session: Session) {
+	csrfToken = session.csrfToken;
+	return session;
+}
+
+const id = encodeURIComponent;
+
+export const fetchSite = (signal?: AbortSignal) => get<Site>("/site", signal);
+
+/** 未登录时返回 null，其他失败照常抛出。 */
+export async function fetchSession(
+	signal?: AbortSignal,
+): Promise<Session | null> {
+	try {
+		return remember(await get<Session>("/session", signal));
+	} catch (error) {
+		if (!isUnauthorizedError(error)) throw error;
+		csrfToken = "";
+		return null;
+	}
+}
+
+export const login = async (username: string, password: string) =>
+	remember(await post<Session>("/auth/login", { username, password }));
+
+export const logout = () => post("/auth/logout");
+
+export interface NodeSnapshot {
+	items: Node[];
+	asOf: string;
+	sourceHealth: SourceHealth;
+}
+
+/** 读取全部可见设备。翻页期间快照可能更新，按 ID 去重并以后读到的为准。 */
+export async function fetchNodes(signal?: AbortSignal): Promise<NodeSnapshot> {
+	const items = new Map<string, Node>();
+	let cursor: string | null = null;
+	for (let page = 0; ; page++) {
+		const query: string = cursor ? `&cursor=${id(cursor)}` : "";
+		const result: NodePage = await get<NodePage>(
+			`/nodes?limit=${PAGE_SIZE}${query}`,
+			signal,
+		);
+		for (const node of result.items) items.set(node.id, node);
+		cursor = result.nextCursor;
+		if (!cursor || page + 1 >= MAX_PAGES) {
+			return {
+				items: [...items.values()],
+				asOf: result.asOf,
+				sourceHealth: result.sourceHealth,
+			};
+		}
+	}
+}
+
+export const fetchNode = (nodeId: string, signal?: AbortSignal) =>
+	get<NodeDetail>(`/nodes/${id(nodeId)}`, signal);
+
+export const fetchHistory = (
+	nodeId: string,
+	range: HistoryRange,
+	metrics: HistoryMetric[],
+	signal?: AbortSignal,
+) =>
+	get<History>(
+		`/nodes/${id(nodeId)}/history?range=${range}&metrics=${metrics.join(",")}`,
+		signal,
+	);
+
+export const fetchAlerts = (signal?: AbortSignal) =>
+	get<AlertPage>("/alerts", signal);
+
+export const fetchOpsAvailable = (nodeId: string, signal?: AbortSignal) =>
+	get<{ available: boolean }>(`/ops/nodes/${id(nodeId)}`, signal);
+
+export const openOpsSession = (nodeId: string, ticket: string) =>
+	post<{ url: string; auditId: string }>(`/ops/nodes/${id(nodeId)}/sessions`, {
+		ticket,
+	});
+
+export const fetchAdminDevices = (signal?: AbortSignal) =>
+	get<AdminDevices>("/admin/devices", signal);
+
+export const approveDevice = (
+	nodeId: string,
+	body: { name: string; groupId: string; gateway: string; verified: boolean },
+) => post(`/admin/devices/${id(nodeId)}/approve`, body);
+
+export const changeDeviceGroup = (nodeId: string, groupId: string) =>
+	post(`/admin/devices/${id(nodeId)}/group`, { groupId });
+
+export const revokeDevice = (nodeId: string, reason: string) =>
+	post(`/admin/devices/${id(nodeId)}/revoke`, { reason });
+
+export const fetchMaintenance = (signal?: AbortSignal) =>
+	get<{ items: Maintenance[] }>("/admin/maintenance", signal);
+
+export const createMaintenance = (body: {
+	nodeIds: string[];
+	durationMin: number;
+	reason: string;
+}) => post("/admin/maintenance", body);
+
+export const endMaintenance = (maintenanceId: string) =>
+	post(`/admin/maintenance/${id(maintenanceId)}/end`);
+
+export const fetchAudit = (signal?: AbortSignal) =>
+	get<{ items: AuditRecord[] }>("/admin/audit", signal);

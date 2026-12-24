@@ -1,217 +1,134 @@
-import { useQuery } from "@tanstack/react-query";
-import type React from "react";
-import { useEffect, useState } from "react";
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {
+	BrowserRouter,
+	Navigate,
 	Route,
-	BrowserRouter as Router,
 	Routes,
 	useLocation,
+	useParams,
 } from "react-router-dom";
-
 import { DashCommand } from "./components/DashCommand";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Footer from "./components/Footer";
-import Header, { RefreshToast } from "./components/Header";
+import Header from "./components/Header";
 import LocalErrorBoundary from "./components/LocalErrorBoundary";
+import HomeSkeleton from "./components/loading/HomeSkeleton";
 import { ServerDetailPageLoading } from "./components/loading/ServerDetailLoading";
 import RetryableLazy from "./components/RetryableLazy";
-import { useBackground } from "./hooks/use-background";
-import { useTheme } from "./hooks/use-theme";
-import { InjectContext } from "./lib/inject";
-import { fetchSetting } from "./lib/nezha-api";
-import { refreshRuntimeConfig, useRuntimeConfig } from "./lib/runtime-config";
-import {
-	getPreloadedServerDetail,
-	loadServerDetail,
-	preloadServerDetail,
-} from "./lib/server-detail-preload";
-import { safeLocalStorage } from "./lib/storage";
-import { cn } from "./lib/utils";
-import ErrorPage from "./pages/ErrorPage";
+import { BackendErrorState } from "./features/servers/server-states";
+import { useSession } from "./hooks/use-session";
+import { lazyPage } from "./lib/lazy-page";
+import Login from "./pages/Login";
+import NotFound from "./pages/NotFound";
 import Server from "./pages/Server";
+import type { Role } from "./types/api";
 
-const loadNotFound = () => import("./pages/NotFound");
-function ServerDetail({
-	configurationLoading,
+const detailPage = lazyPage(() => import("./pages/ServerDetail"));
+const alertsPage = lazyPage(() => import("./pages/Alerts"));
+const adminPage = lazyPage(() => import("./pages/Admin"));
+
+/** 未登录时转到登录页并记下来处。权限由服务端判定，这里只决定显示什么。 */
+function Protected({
+	children,
+	fallback,
+	allow,
 }: {
-	configurationLoading: boolean;
+	children: ReactNode;
+	fallback: ReactNode;
+	allow?: Role;
 }) {
+	const { data: session, error, refetch } = useSession();
+	const location = useLocation();
+	if (session === undefined) {
+		return error ? (
+			<BackendErrorState error={error} onRetry={refetch} />
+		) : (
+			fallback
+		);
+	}
+	if (session === null) {
+		return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+	}
+	// 不提示“没有权限”，避免向访客暴露管理页的存在。
+	return allow && session.user.role !== allow ? <NotFound /> : children;
+}
+
+function Detail() {
 	const { t } = useTranslation();
-	if (configurationLoading) return <ServerDetailPageLoading />;
-	// 已完成预加载时直接渲染，避免 lazy 首次读取已兑现 Promise 仍短暂挂起。
+	const { id = "" } = useParams();
 	return (
 		<RetryableLazy
-			load={loadServerDetail}
-			getPreloaded={getPreloadedServerDetail}
-			componentProps={{}}
+			key={id}
+			page={detailPage}
+			componentProps={{ nodeId: id }}
 			fallback={<ServerDetailPageLoading />}
 			title={t("error.detailPageFailed")}
 		/>
 	);
 }
 
-// Route checker component
-const RouteChecker: React.FC = () => {
-	return <MainApp />;
-};
-
-const toError = (error: unknown) => {
-	if (!error) return null;
-	return error instanceof Error ? error : new Error(String(error));
-};
-
-const MainApp: React.FC = () => {
+function Shell() {
 	const { pathname } = useLocation();
-	const {
-		data: settingData,
-		error,
-		isPending: settingsPending,
-	} = useQuery({
-		queryKey: ["setting"],
-		queryFn: () => fetchSetting(),
-		refetchOnMount: true,
-		refetchOnWindowFocus: true,
-		retry: false,
-	});
-	const { i18n } = useTranslation();
-	const { setTheme } = useTheme();
-	const customCode = settingData?.data?.config?.custom_code ?? "";
-	const [initialization, setInitialization] = useState<{
-		code: string;
-		status: "loading" | "ready" | "error";
-		error?: Error;
-	}>({ code: "", status: "loading" });
-	const { forceTheme, mobileBackgroundImage: customMobileBackgroundImage } =
-		useRuntimeConfig();
-	const { backgroundImage: customBackgroundImage } = useBackground();
+	const { data: session } = useSession();
+	const signedIn = Boolean(session);
 
 	useEffect(() => {
-		// Preloading is optional; lazy routing retains its normal error boundary.
-		preloadServerDetail();
-	}, []);
-
-	useEffect(() => {
-		if (settingsPending) return;
-		const controller = new AbortController();
-		let cleanup: (() => void) | undefined;
-		setInitialization({ code: customCode, status: "loading" });
-		const initialize = async () => {
-			try {
-				cleanup = await InjectContext(customCode, {
-					signal: controller.signal,
-				});
-				if (controller.signal.aborted) {
-					cleanup?.();
-					return;
-				}
-				refreshRuntimeConfig();
-				setInitialization({ code: customCode, status: "ready" });
-			} catch (error) {
-				if (!controller.signal.aborted) {
-					refreshRuntimeConfig();
-					setInitialization({
-						code: customCode,
-						status: "error",
-						error:
-							toError(error) ?? new Error("Custom code initialization failed"),
-					});
-				}
-			}
-		};
-		void initialize();
-		return () => {
-			controller.abort();
-			cleanup?.();
-		};
-	}, [customCode, settingsPending]);
-
-	const language = settingData?.data?.config?.language;
-	useEffect(() => {
-		const savedLanguage = safeLocalStorage.getItem("language");
-		if (language && !savedLanguage)
-			void Promise.resolve(i18n.changeLanguage(language)).catch(
-				() => undefined,
-			);
-	}, [language, i18n]);
-
-	useEffect(() => {
-		if (forceTheme === "dark" || forceTheme === "light") {
-			setTheme(forceTheme);
-		}
-	}, [forceTheme, setTheme]);
-
-	const initialBackendError = !settingData ? toError(error) : null;
-
-	const configurationLoading =
-		settingsPending ||
-		initialization.code !== customCode ||
-		initialization.status === "loading";
+		// 预加载失败不影响导航，进入页面时会重试。
+		if (signedIn) void detailPage.load().catch(() => undefined);
+	}, [signedIn]);
 
 	return (
 		<ErrorBoundary>
-			{initialization.status === "error" && (
-				<div role="alert">
-					Custom code initialization failed: {initialization.error?.message}
-				</div>
-			)}
-			{/* 固定定位的背景层 */}
-			{customBackgroundImage && (
-				<div
-					className={cn(
-						"fixed inset-0 z-0 bg-cover min-h-lvh bg-no-repeat bg-center dark:brightness-75",
-						{
-							"hidden sm:block": customMobileBackgroundImage,
-						},
-					)}
-					style={{ backgroundImage: `url(${customBackgroundImage})` }}
-				/>
-			)}
-			{customMobileBackgroundImage && (
-				<div
-					className={cn(
-						"fixed inset-0 z-0 bg-cover min-h-lvh bg-no-repeat bg-center sm:hidden dark:brightness-75",
-					)}
-					style={{ backgroundImage: `url(${customMobileBackgroundImage})` }}
-				/>
-			)}
-			<div
-				className={cn("app-shell flex w-full flex-col", {
-					"bg-background": !customBackgroundImage,
-				})}
-			>
+			<div className="app-shell flex w-full flex-col bg-background">
 				<main className="flex z-20 min-h-0 flex-1 flex-col gap-4 p-4 md:p-10 md:pt-8">
-					<RefreshToast />
-					<Header configurationLoading={configurationLoading} />
-					<DashCommand />
+					<Header />
+					{signedIn && <DashCommand />}
 					<LocalErrorBoundary resetKey={pathname} allowReload>
 						<Routes>
+							<Route path="/login" element={<Login />} />
 							<Route
 								path="/"
 								element={
-									<Server
-										backendError={initialBackendError}
-										configurationLoading={configurationLoading}
-									/>
+									<Protected fallback={<HomeSkeleton />}>
+										<Server />
+									</Protected>
 								}
 							/>
 							<Route
 								path="/server/:id"
 								element={
-									<ServerDetail configurationLoading={configurationLoading} />
+									<Protected fallback={<ServerDetailPageLoading />}>
+										<Detail />
+									</Protected>
 								}
 							/>
-							<Route path="/error" element={<ErrorPage />} />
 							<Route
-								path="*"
+								path="/alerts"
 								element={
-									<RetryableLazy
-										load={loadNotFound}
-										componentProps={{}}
-										fallback={null}
-									/>
+									<Protected fallback={null}>
+										<RetryableLazy
+											page={alertsPage}
+											componentProps={{}}
+											fallback={null}
+										/>
+									</Protected>
 								}
 							/>
+							<Route
+								path="/admin"
+								element={
+									<Protected fallback={null} allow="admin">
+										<RetryableLazy
+											page={adminPage}
+											componentProps={{}}
+											fallback={null}
+										/>
+									</Protected>
+								}
+							/>
+							<Route path="*" element={<NotFound />} />
 						</Routes>
 					</LocalErrorBoundary>
 					<Footer />
@@ -219,15 +136,12 @@ const MainApp: React.FC = () => {
 			</div>
 		</ErrorBoundary>
 	);
-};
+}
 
-// Main App wrapper with router
-const App: React.FC = () => {
+export default function App() {
 	return (
-		<Router basename={import.meta.env.BASE_URL}>
-			<RouteChecker />
-		</Router>
+		<BrowserRouter basename={import.meta.env.BASE_URL}>
+			<Shell />
+		</BrowserRouter>
 	);
-};
-
-export default App;
+}

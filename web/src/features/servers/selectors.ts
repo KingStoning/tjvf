@@ -1,208 +1,141 @@
-import type { SortOrder, SortType } from "@/context/sort-context";
-import type { Status } from "@/context/status-context";
-import type {
-	NezhaServer,
-	NezhaWebsocketResponse,
-	ServerGroup,
-} from "@/types/nezha-api";
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
+import { NODE_STATES, type Node, type NodeState } from "@/types/api";
 
-type PreparedServer = {
-	online: boolean;
-	server: NezhaServer;
+export const ALL_GROUPS = "All";
+export const SORT_TYPES = [
+	"default",
+	"name",
+	"uptime",
+	"cpu",
+	"mem",
+	"disk",
+	"up",
+	"down",
+] as const;
+
+export type SortType = (typeof SORT_TYPES)[number];
+export type SortOrder = "asc" | "desc";
+export type StatusFilter = "all" | NodeState;
+
+export const isSortType = (value: string): value is SortType =>
+	SORT_TYPES.some((type) => type === value);
+export const isSortOrder = (value: string): value is SortOrder =>
+	value === "asc" || value === "desc";
+export const isStatusFilter = (value: string): value is StatusFilter =>
+	value === "all" || NODE_STATES.some((state) => state === value);
+
+const SORT_VALUE: Record<
+	Exclude<SortType, "default" | "name">,
+	(node: Node) => number | null
+> = {
+	uptime: (node) => node.uptimeSec,
+	cpu: (node) => node.cpuPct,
+	mem: (node) => node.memPct,
+	disk: (node) => node.diskPct,
+	up: (node) => node.txBps,
+	down: (node) => node.rxBps,
 };
 
-const EMPTY_SERVER_LIST: NezhaServer[] = [];
+/** 默认排列沿用原主题：有当前读数的在前，失联与待接入的在后，组内保持服务端顺序。 */
+const DEFAULT_LAST = new Set<NodeState>(["offline", "pending"]);
 
-export const isServerOnline = (now: number, server: NezhaServer) => {
-	const lastActiveTime = server.last_active.startsWith("000")
-		? 0
-		: Date.parse(server.last_active);
-
-	return now - lastActiveTime <= 30000;
-};
-
-const getUsagePercent = (used = 0, total = 0) => {
-	if (!total) return 0;
-	return (used / total) * 100;
-};
-
-export function selectGroupServerIds(groups: ServerGroup[] | undefined) {
-	const sets = new Map<string, Set<number>>();
-
-	for (const item of groups ?? []) {
-		if (Array.isArray(item.servers)) {
-			sets.set(item.group.name, new Set(item.servers));
-		}
-	}
-
-	return sets;
-}
-
-export function selectGroupTabs(groups: ServerGroup[] | undefined) {
-	return ["All", ...(groups?.map((item) => item.group.name) || [])];
-}
-
-export function selectServers({
-	data: nezhaWsData,
-	currentGroup,
-	groupServerIdSets,
-	status,
-	sortType,
-	sortOrder,
-}: {
-	data: NezhaWebsocketResponse | null | undefined;
-	currentGroup: string;
-	groupServerIdSets: Map<string, Set<number>>;
-	status: Status;
+export interface Filters {
+	group: string;
+	query: string;
+	status: StatusFilter;
 	sortType: SortType;
 	sortOrder: SortOrder;
-}) {
-	if (!nezhaWsData) {
-		return {
-			down: 0,
-			downSpeed: 0,
-			filteredServers: EMPTY_SERVER_LIST,
-			offlineServers: 0,
-			onlineServers: 0,
-			totalServers: 0,
-			up: 0,
-			upSpeed: 0,
-		};
-	}
+}
 
-	const currentGroupServerIds = groupServerIdSets.get(currentGroup);
-	const groupFilteredServers: PreparedServer[] = [];
-	const overview = {
-		down: 0,
-		downSpeed: 0,
-		offlineServers: 0,
-		onlineServers: 0,
-		up: 0,
-		upSpeed: 0,
+export interface Overview {
+	total: number;
+	counts: Record<NodeState, number>;
+	/** 没有任何设备提供速率时为 null，不显示零。 */
+	upload: number | null;
+	download: number | null;
+}
+
+const sum = (nodes: Node[], read: (node: Node) => number | null) =>
+	nodes.reduce<number | null>((total, node) => {
+		const value = read(node);
+		return value === null ? total : (total ?? 0) + value;
+	}, null);
+
+export function selectNodes(
+	nodes: Node[],
+	filters: Filters,
+	collator: Intl.Collator,
+): { nodes: Node[]; overview: Overview } {
+	const { group, query, status, sortType, sortOrder } = filters;
+	const inGroup =
+		group === ALL_GROUPS
+			? nodes
+			: nodes.filter((node) => node.groups.some((g) => g.name === group));
+
+	const counts = Object.fromEntries(
+		NODE_STATES.map((state) => [state, 0]),
+	) as Record<NodeState, number>;
+	for (const node of inGroup) counts[node.state] += 1;
+	// 概览描述当前分组，不受搜索与状态筛选影响。
+	const overview: Overview = {
+		total: inGroup.length,
+		counts,
+		upload: sum(inGroup, (node) => node.txBps),
+		download: sum(inGroup, (node) => node.rxBps),
 	};
 
-	for (const server of nezhaWsData.servers) {
-		if (currentGroup !== "All" && !currentGroupServerIds?.has(server.id)) {
-			continue;
-		}
+	const needle = query.trim().toLocaleLowerCase();
+	const matched = inGroup.filter(
+		(node) =>
+			(status === "all" || node.state === status) &&
+			(!needle ||
+				node.name.toLocaleLowerCase().includes(needle) ||
+				node.id.toLocaleLowerCase().includes(needle)),
+	);
 
-		const online = isServerOnline(nezhaWsData.now, server);
-
-		groupFilteredServers.push({
-			online,
-			server,
-		});
-
-		if (!online) {
-			overview.offlineServers += 1;
-			continue;
-		}
-
-		overview.onlineServers += 1;
-		overview.up += server.state?.net_out_transfer ?? 0;
-		overview.down += server.state?.net_in_transfer ?? 0;
-		overview.upSpeed += server.state?.net_out_speed ?? 0;
-		overview.downSpeed += server.state?.net_in_speed ?? 0;
-	}
-
-	// The overview describes the selected group, independently of the status filter.
-	const statusFilteredServers =
-		status === "all"
-			? groupFilteredServers
-			: groupFilteredServers.filter((item) =>
-					status === "online" ? item.online : !item.online,
-				);
-
-	// Default order is a stable partition, not a metric sort (direction is ignored).
 	if (sortType === "default") {
-		const onlineServers: NezhaServer[] = [];
-		const offlineServers: NezhaServer[] = [];
-
-		for (const item of statusFilteredServers) {
-			if (item.online) {
-				onlineServers.push(item.server);
-			} else {
-				offlineServers.push(item.server);
-			}
-		}
-
-		return {
-			...overview,
-			filteredServers: [...onlineServers, ...offlineServers],
-			totalServers: groupFilteredServers.length,
-		};
+		matched.sort(
+			(a, b) =>
+				Number(DEFAULT_LAST.has(a.state)) - Number(DEFAULT_LAST.has(b.state)),
+		);
+	} else {
+		const direction = sortOrder === "asc" ? 1 : -1;
+		matched.sort((a, b) => {
+			if (sortType === "name")
+				return direction * collator.compare(a.name, b.name);
+			const read = SORT_VALUE[sortType];
+			const [x, y] = [read(a), read(b)];
+			// 未知值不参与比较，始终排在最后。
+			if (x === null || y === null)
+				return Number(x === null) - Number(y === null);
+			return direction * (x - y);
+		});
 	}
+	return { nodes: matched, overview };
+}
 
-	const sortedServers = [...statusFilteredServers].sort((a, b) => {
-		if (sortType !== "name") {
-			if (!a.online && b.online) return 1;
-			if (a.online && !b.online) return -1;
-			if (!a.online && !b.online) {
-				return 0;
-			}
-		}
+export interface AttentionItem {
+	node: Node;
+	kind: "offline" | "disk" | "mem";
+	value: number | null;
+}
 
-		let comparison = 0;
+/** 与原主题进度条变红的界限一致。 */
+export const HIGH_USAGE = 90;
 
-		switch (sortType) {
-			case "name":
-				comparison = a.server.name.localeCompare(b.server.name);
-				break;
-			case "uptime":
-				comparison =
-					(a.server.state?.uptime ?? 0) - (b.server.state?.uptime ?? 0);
-				break;
-			case "system":
-				comparison = (a.server.host?.platform ?? "").localeCompare(
-					b.server.host?.platform ?? "",
-				);
-				break;
-			case "cpu":
-				comparison = (a.server.state?.cpu ?? 0) - (b.server.state?.cpu ?? 0);
-				break;
-			case "mem":
-				comparison =
-					getUsagePercent(a.server.state?.mem_used, a.server.host?.mem_total) -
-					getUsagePercent(b.server.state?.mem_used, b.server.host?.mem_total);
-				break;
-			case "disk":
-				comparison =
-					getUsagePercent(
-						a.server.state?.disk_used,
-						a.server.host?.disk_total,
-					) -
-					getUsagePercent(b.server.state?.disk_used, b.server.host?.disk_total);
-				break;
-			case "up":
-				comparison =
-					(a.server.state?.net_out_speed ?? 0) -
-					(b.server.state?.net_out_speed ?? 0);
-				break;
-			case "down":
-				comparison =
-					(a.server.state?.net_in_speed ?? 0) -
-					(b.server.state?.net_in_speed ?? 0);
-				break;
-			case "up total":
-				comparison =
-					(a.server.state?.net_out_transfer ?? 0) -
-					(b.server.state?.net_out_transfer ?? 0);
-				break;
-			case "down total":
-				comparison =
-					(a.server.state?.net_in_transfer ?? 0) -
-					(b.server.state?.net_in_transfer ?? 0);
-				break;
-			default:
-				comparison = 0;
-		}
-
-		return sortOrder === "asc" ? comparison : -comparison;
-	});
-
-	return {
-		...overview,
-		filteredServers: sortedServers.map((item) => item.server),
-		totalServers: groupFilteredServers.length,
-	};
+/** 首页要回答的前两个问题：哪些设备失联，哪些资源接近耗尽。维护中的设备不提示。 */
+export function selectAttention(nodes: Node[]): AttentionItem[] {
+	const active = nodes.filter((node) => !node.maintenance);
+	const high = (kind: "disk" | "mem", read: (node: Node) => number | null) =>
+		active
+			.filter((node) => (read(node) ?? 0) >= HIGH_USAGE)
+			.map((node) => ({ node, kind, value: read(node) }))
+			.sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+	return [
+		...active
+			.filter((node) => node.state === "offline")
+			.map((node) => ({ node, kind: "offline" as const, value: null })),
+		...high("disk", (node) => node.diskPct),
+		...high("mem", (node) => node.memPct),
+	];
 }

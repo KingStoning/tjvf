@@ -5,7 +5,6 @@ deploy/secrets/*
 !deploy/secrets/.gitkeep
 *.key
 *.pem
-!web/.cert/*.pem
 collector/gateway/registry.json
 
 # 构建产物

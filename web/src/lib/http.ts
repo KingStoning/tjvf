@@ -1,10 +1,10 @@
-export const API_ERROR_UNAUTHORIZED = "ApiErrorUnauthorized";
-
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
+/** 接口返回的错误。code 是稳定的机器可读标识，message 可直接展示。 */
 export class ApiError extends Error {
 	constructor(
 		message: string,
 		public readonly status: number,
-		public readonly info: unknown,
+		public readonly code = "",
 	) {
 		super(message);
 		this.name = "ApiError";
@@ -12,66 +12,51 @@ export class ApiError extends Error {
 }
 
 export function isUnauthorizedError(error: unknown): boolean {
-	const message =
-		error instanceof Error ? error.message : error == null ? "" : String(error);
-	return (
-		message === API_ERROR_UNAUTHORIZED ||
-		(error instanceof ApiError && error.status === 401)
-	);
+	return error instanceof ApiError && error.status === 401;
 }
 
-/** Fetch a JSON envelope without unwrapping data. Aborts retain their native error. */
+export function isNotFoundError(error: unknown): boolean {
+	return error instanceof ApiError && error.status === 404;
+}
+
+function readError(data: unknown) {
+	const error =
+		typeof data === "object" && data !== null && "error" in data
+			? data.error
+			: undefined;
+	if (typeof error !== "object" || error === null) return undefined;
+	const { code, message } = error as { code?: unknown; message?: unknown };
+	return {
+		code: typeof code === "string" ? code : "",
+		message: typeof message === "string" ? message : "",
+	};
+}
+
+/** 读取 JSON 接口。请求被取消时保留原始的 AbortError。 */
 export async function requestJson<T>(
 	url: string,
 	init?: RequestInit,
-	httpErrorMessage?: string | ((response: Response) => string),
 ): Promise<T> {
-	const response = await (init ? fetch(url, init) : fetch(url));
-	const failureMessage =
-		typeof httpErrorMessage === "function"
-			? httpErrorMessage(response)
-			: httpErrorMessage;
+	const response = await fetch(url, init);
 	let data: unknown;
 	try {
 		data = await response.json();
 	} catch (error) {
-		// A cancelled body read must remain distinguishable from an HTTP failure.
 		if (
 			response.ok ||
-			(typeof error === "object" &&
-				error !== null &&
-				"name" in error &&
-				error.name === "AbortError")
+			(error instanceof DOMException && error.name === "AbortError")
 		) {
 			throw error;
 		}
-		throw new ApiError(
-			failureMessage || response.statusText || `HTTP ${response.status}`,
-			response.status,
-			undefined,
-		);
+		throw new ApiError(`HTTP ${response.status}`, response.status);
 	}
-	const businessError =
-		typeof data === "object" && data !== null && "error" in data
-			? data.error
-			: undefined;
-	const unsuccessfulEnvelope =
-		typeof data === "object" &&
-		data !== null &&
-		"success" in data &&
-		data.success === false;
-	if (!response.ok || businessError || unsuccessfulEnvelope) {
+	if (!response.ok) {
+		const error = readError(data);
 		throw new ApiError(
-			(!response.ok && failureMessage) ||
-				(businessError ? String(businessError) : "") ||
-				(unsuccessfulEnvelope ? "API request was unsuccessful." : "") ||
-				response.statusText ||
-				`HTTP ${response.status}`,
+			error?.message || `HTTP ${response.status}`,
 			response.status,
-			data,
+			error?.code,
 		);
 	}
 	return data as T;
 }
-
-export type ApiRequestOptions = Pick<RequestInit, "signal">;

@@ -1,21 +1,18 @@
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 
-interface ErrorPageProps {
-	code?: string | number;
-	message?: string;
-}
-
-export default function ErrorPage({ code = "500", message }: ErrorPageProps) {
+/** 整页渲染失败时的兜底页面。不展示内部错误内容。 */
+export default function ErrorPage() {
 	const { t } = useTranslation();
-
 	return (
-		<div className="flex flex-col items-center justify-center">
-			<div className="flex flex-col items-center gap-2">
-				<h1 className="text-4xl font-semibold">{code}</h1>
-				<p className="text-xl text-muted-foreground">
-					{message || t("error.somethingWentWrong")}
-				</p>
-			</div>
+		<div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-4 text-center">
+			<p className="text-xl text-muted-foreground">
+				{t("error.somethingWentWrong")}
+			</p>
+			<Button onClick={() => window.location.reload()}>
+				{t("error.reloadPage")}
+			</Button>
 		</div>
 	);
 }

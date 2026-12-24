@@ -1,3 +1,4 @@
+/* 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。 */
 @import "tailwindcss";
 
 @plugin "tailwindcss-animate";
@@ -44,26 +45,6 @@
 	--color-chart-3: hsl(var(--chart-3));
 	--color-chart-4: hsl(var(--chart-4));
 	--color-chart-5: hsl(var(--chart-5));
-
-	--animate-accordion-down: accordion-down 0.2s ease-out;
-	--animate-accordion-up: accordion-up 0.2s ease-out;
-
-	@keyframes accordion-down {
-		from {
-			height: 0;
-		}
-		to {
-			height: var(--radix-accordion-content-height);
-		}
-	}
-	@keyframes accordion-up {
-		from {
-			height: var(--radix-accordion-content-height);
-		}
-		to {
-			height: 0;
-		}
-	}
 }
 
 /*
@@ -84,19 +65,11 @@
 	}
 }
 
-@utility step {
-	counter-increment: step;
-
-	&:before {
-		@apply border-background bg-muted absolute inline-flex h-9 w-9 items-center justify-center rounded-full border-4 text-center -indent-px font-mono text-base font-medium;
-		@apply mt-[-4px] ml-[-50px];
-		content: counter(step);
-	}
-}
-
 @layer utilities {
 	:root {
-		font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+		font-family:
+			Inter, system-ui, Avenir, Helvetica, Arial, "PingFang SC",
+			"Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 		line-height: 1.5;
 		font-weight: 400;
 
@@ -334,29 +307,8 @@
 	display: none; /* Chrome, Safari 和 Opera */
 }
 
-.tooltip-animate {
-	opacity: 0;
-	filter: blur(5px);
-	animation: tooltip-fade-in 0.1s ease-in-out forwards;
-}
-
-.refresh-toast-animate {
-	animation: refresh-toast-in 0.5s var(--timing) forwards;
-}
-
 .active-indicator-fade-in {
 	animation: active-indicator-fade-in 0.18s var(--timing) forwards;
-}
-
-@keyframes tooltip-fade-in {
-	from {
-		opacity: 0;
-		filter: blur(5px);
-	}
-	to {
-		opacity: 1;
-		filter: blur(0px);
-	}
 }
 
 @keyframes active-indicator-fade-in {
@@ -365,68 +317,5 @@
 	}
 	to {
 		opacity: 1;
-	}
-}
-
-@keyframes refresh-toast-in {
-	from {
-		opacity: 0;
-		filter: blur(10px);
-		transform: translateX(-50%) scale(0.8);
-	}
-	to {
-		opacity: 1;
-		filter: blur(0px);
-		transform: translateX(-50%) scale(1);
-	}
-}
-
-/* Thanks to next.js. */
-[data-issues-count-animation] {
-	display: flex;
-	justify-content: center;
-	align-items: center;
-}
-
-[data-issues-count-animation] > div {
-	text-align: center;
-}
-
-[data-issues-count-exit].animate {
-	animation: fadeOut 300ms var(--timing) forwards;
-}
-
-[data-issues-count-enter].animate {
-	animation: fadeIn 300ms var(--timing) forwards;
-}
-
-[data-issues-count-plural] {
-	display: inline-block;
-	animation: fadeIn 300ms var(--timing) forwards;
-}
-
-@keyframes fadeIn {
-	0% {
-		opacity: 0;
-		filter: blur(2px);
-		transform: translateY(8px);
-	}
-	100% {
-		opacity: 1;
-		filter: blur(0px);
-		transform: translateY(0);
-	}
-}
-
-@keyframes fadeOut {
-	0% {
-		opacity: 1;
-		filter: blur(0px);
-		transform: translateY(0);
-	}
-	100% {
-		opacity: 0;
-		transform: translateY(-12px);
-		filter: blur(2px);
 	}
 }

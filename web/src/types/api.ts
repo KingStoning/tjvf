@@ -1,0 +1,153 @@
+/** 适配服务与身份服务的数据契约，与 docs/openapi.yaml 保持一致。 */
+
+export const NODE_STATES = [
+	"online",
+	"delayed",
+	"offline",
+	"source_error",
+	"pending",
+	"reachable",
+] as const;
+
+export type NodeState = (typeof NODE_STATES)[number];
+export type DiskState = "ok" | "readonly" | "missing" | "error" | "unknown";
+export type Role = "admin" | "viewer";
+
+export interface Group {
+	id: string;
+	name: string;
+}
+
+export interface SourceHealth {
+	status: "ok" | "degraded" | "down";
+	lastSuccessAt: string | null;
+	affected: string[];
+	message: string;
+}
+
+/** 数值为 null 表示未知或未采集，界面显示 —，不得当作零。 */
+export interface Node {
+	id: string;
+	name: string;
+	state: NodeState;
+	intervalSec: number;
+	asOf: string | null;
+	cpuPct: number | null;
+	memPct: number | null;
+	memEstimated: boolean;
+	diskPct: number | null;
+	diskState: DiskState;
+	diskMount: string;
+	diskAvailBytes: number | null;
+	rxBps: number | null;
+	txBps: number | null;
+	uptimeSec: number | null;
+	groups: Group[];
+	capabilities: string[];
+	maintenance: boolean;
+	stale: boolean;
+}
+
+export interface NodeDetail extends Node {
+	verified: boolean;
+	sourceHealth: SourceHealth;
+}
+
+export interface NodePage {
+	items: Node[];
+	nextCursor: string | null;
+	asOf: string;
+	sourceHealth: SourceHealth;
+}
+
+export const HISTORY_RANGES = ["1h", "24h", "7d"] as const;
+export type HistoryRange = (typeof HISTORY_RANGES)[number];
+export type HistoryMetric = "cpuPct" | "memPct" | "diskPct" | "rxBps" | "txBps";
+/** [Unix 毫秒, 数值]。null 表示曲线在此断开。 */
+export type HistoryPoint = [number, number | null];
+
+export interface HistorySeries {
+	metric: HistoryMetric;
+	unit: string;
+	intervalSec: number;
+	downsampled: boolean;
+	points: HistoryPoint[];
+}
+
+export interface History {
+	id: string;
+	range: HistoryRange;
+	from: string;
+	to: string;
+	asOf: string;
+	series: HistorySeries[];
+}
+
+export interface Alert {
+	id: string;
+	nodeId: string;
+	nodeName: string;
+	groups: Group[];
+	event: string;
+	severity: string;
+	status: "active" | "resolved";
+	startedAt: string;
+	resolvedAt: string | null;
+	durationSec: number;
+	suppressed: boolean;
+	summary: string;
+}
+
+export interface AlertPage {
+	items: Alert[];
+	asOf: string;
+	sourceHealth: SourceHealth;
+}
+
+export interface Site {
+	name: string;
+	description: string;
+}
+
+export interface Session {
+	user: { id: string; username: string; role: Role };
+	groups: Group[];
+	csrfToken: string;
+	site: Site;
+}
+
+export interface AdminDevice {
+	id: string;
+	name: string;
+	status: "pending" | "active" | "revoked";
+	groups: Group[];
+	source: string;
+	gateway: string;
+	verified: boolean;
+}
+
+export interface AdminDevices {
+	items: AdminDevice[];
+	gateways: Group[];
+	groups: Group[];
+}
+
+export interface Maintenance {
+	id: string;
+	reason: string;
+	startsAt: string;
+	endsAt: string;
+	nodes: string[];
+}
+
+export interface AuditRecord {
+	time: string;
+	auditId: string;
+	event: string;
+	actor: string;
+	target: string;
+	ticket: string;
+	/** requested 表示只记录了操作意图，结果未能写入。 */
+	result: "requested" | "success" | "denied" | "failed";
+	detail: string;
+}

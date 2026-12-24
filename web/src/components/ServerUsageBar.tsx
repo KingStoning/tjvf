@@ -1,15 +1,12 @@
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
 import { Progress } from "@/components/ui/progress";
 
-type ServerUsageBarProps = {
-	value: number;
-};
-
-export default function ServerUsageBar({ value }: ServerUsageBarProps) {
+/** 旁边总有同一数值的文字，进度条不重复朗读。 */
+export default function ServerUsageBar({ value }: { value: number }) {
 	return (
 		<Progress
-			aria-label={"Server Usage Bar"}
-			aria-labelledby={"Server Usage Bar"}
-			value={value}
+			aria-hidden="true"
+			value={Math.min(100, Math.max(0, value))}
 			indicatorClassName={
 				value > 90
 					? "bg-red-500"

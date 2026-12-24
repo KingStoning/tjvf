@@ -1,0 +1,357 @@
+{
+	"brand": {
+		"name": "Device Monitor",
+		"description": "Lightweight device monitoring"
+	},
+	"loading": "Loading…",
+	"refresh": "Refresh now",
+	"close": "Close",
+	"cancel": "Cancel",
+	"listSeparator": ", ",
+	"language": {
+		"label": "Change language",
+		"zh-CN": "简体中文",
+		"en-US": "English"
+	},
+	"theme": {
+		"label": "Change theme",
+		"light": "Light",
+		"dark": "Dark",
+		"system": "System"
+	},
+	"time": {
+		"day_one": "{{count}} day",
+		"day_other": "{{count}} days",
+		"hour_one": "{{count}} hour",
+		"hour_other": "{{count}} hours",
+		"minute_one": "{{count}} min",
+		"minute_other": "{{count}} min",
+		"underMinute": "under 1 min"
+	},
+	"state": {
+		"all": "All states",
+		"online": "OK",
+		"delayed": "Delayed",
+		"offline": "Lost",
+		"source_error": "Source error",
+		"pending": "Pending",
+		"reachable": "Reachable"
+	},
+	"stateHint": {
+		"online": "Reporting on time",
+		"delayed": "No report for over {{late}} s. Marked as lost after {{lost}} s",
+		"offline": "No valid report for over {{lost}} s",
+		"source_error": "The gateway or monitoring centre has failed. The device state is unknown and the readings below predate the failure",
+		"pending": "Registered, but no report received yet",
+		"reachable": "Network reachability only, no performance data"
+	},
+	"metric": {
+		"cpu": "CPU",
+		"mem": "Memory",
+		"disk": "Disk",
+		"up": "Up",
+		"down": "Down",
+		"network": "Network",
+		"uptime": "Uptime",
+		"estimated": "est.",
+		"estimatedHint": "Estimated"
+	},
+	"disk": {
+		"readonly": "RO",
+		"missing": "Missing",
+		"error": "Failed",
+		"unknown": "Unknown",
+		"available": "{{size}} free"
+	},
+	"overview": {
+		"title": "Overview",
+		"updatedAt": "Data updated at",
+		"total": "Devices",
+		"online": "OK",
+		"offline": "Lost",
+		"others_one": "{{count}} other",
+		"others_other": "{{count}} other",
+		"network": "Network",
+		"networkHint": "Total current rate"
+	},
+	"attention": {
+		"title": "Devices that need attention",
+		"count_one": "{{count}} needs attention",
+		"count_other": "{{count}} need attention",
+		"offline": "lost for {{duration}}",
+		"disk": "disk {{value}}%",
+		"mem": "memory {{value}}%"
+	},
+	"source": {
+		"unreachable": "Cannot reach the monitoring service. Showing the last data received",
+		"affected": " (affected: {{names}})"
+	},
+	"group": {
+		"label": "Group",
+		"all": "All"
+	},
+	"filter": {
+		"search": "Search devices",
+		"searchLabel": "Search by name or device ID",
+		"searchPlaceholder": "Name or device ID",
+		"clear": "Clear search",
+		"status": "Filter by state",
+		"inline": "List view"
+	},
+	"sort": {
+		"label": "Sort",
+		"metric": "Sort by",
+		"toAsc": "Sort ascending",
+		"toDesc": "Sort descending",
+		"types": {
+			"default": "Default",
+			"name": "Name",
+			"uptime": "Uptime",
+			"cpu": "CPU",
+			"mem": "Memory",
+			"disk": "Disk",
+			"up": "Up",
+			"down": "Down"
+		}
+	},
+	"node": {
+		"running": "up {{duration}}",
+		"reportedAgo": "{{duration}} ago",
+		"ago": "{{duration}} ago",
+		"dataAt": "data from {{time}}",
+		"waiting": "awaiting first report",
+		"pingOnly": "ping only",
+		"maintenance": "Maintenance",
+		"lastReport": "Last report",
+		"never": "Never"
+	},
+	"empty": {
+		"unauthorized": {
+			"title": "No devices to show",
+			"description": "Your account has not been given access to any device group. Contact an administrator."
+		},
+		"noMatch": {
+			"title": "No matching devices",
+			"description": "Try another keyword, or clear the group, state and search filters.",
+			"clear": "Clear filters"
+		},
+		"waiting": {
+			"title": "Waiting for the first data",
+			"description": "The devices are registered. Readings appear after the first report."
+		},
+		"upstream": {
+			"title": "Monitoring data is unavailable",
+			"description": "The monitoring service is not responding. The devices themselves may be fine. This page retries automatically."
+		}
+	},
+	"detail": {
+		"back": "Back",
+		"state": "State",
+		"interval": "Interval",
+		"dataDisk": "Data disk",
+		"meaning": "What this means",
+		"notFound": "This device does not exist, or you cannot view it",
+		"tabs": {
+			"label": "Device information",
+			"detail": "Details",
+			"alerts": "Alerts"
+		}
+	},
+	"chart": {
+		"range": "Time range",
+		"ranges": {
+			"1h": "1 hour",
+			"24h": "24 hours",
+			"7d": "7 days"
+		},
+		"noData": "No data in this period",
+		"gap": "No data",
+		"pending": "Performance charts appear after the first report.",
+		"reachableOnly": "This device is only checked for reachability, so there are no charts."
+	},
+	"sampling": {
+		"title": "Sampling",
+		"metric": "Metric",
+		"interval": "Interval",
+		"latest": "Latest",
+		"gaps": "Gaps",
+		"seconds_one": "{{count}} s",
+		"seconds_other": "{{count}} s",
+		"noGap": "None",
+		"gapSummary_one": "{{count}}, {{duration}}",
+		"gapSummary_other": "{{count}}, {{duration}}",
+		"table": "View data table",
+		"time": "Sample time",
+		"raw": "All samples, newest first.",
+		"reduced": "Reduced to at most 600 points. The highest and lowest values and all gaps are kept."
+	},
+	"alerts": {
+		"title": "Alerts",
+		"none": "No alerts",
+		"active": "Active",
+		"resolved": "Resolved",
+		"activeSince": "Started {{time}}, ongoing for {{duration}}",
+		"resolvedAfter": "Started {{time}}, lasted {{duration}}",
+		"suppressed": "in maintenance, not notified",
+		"severityLabel": "Filter by severity",
+		"allSeverities": "All severities",
+		"event": {
+			"device_lost": "Device lost",
+			"disk_full": "Data disk almost full",
+			"gateway_lost": "Gateway lost"
+		},
+		"severity": {
+			"unclassified": "Unclassified",
+			"info": "Info",
+			"warning": "Warning",
+			"average": "Average",
+			"high": "High",
+			"disaster": "Disaster"
+		}
+	},
+	"ops": {
+		"entry": "Operations",
+		"title": "Operate {{name}}",
+		"description": "Register a ticket, then continue in the separate operations system, where you sign in with multi-factor authentication. This panel holds no device keys and never sees terminal content.",
+		"ticket": "Ticket",
+		"ticketPlaceholder": "For example OPS-2026-0101",
+		"submit": "Register and get the link",
+		"auditId": "Audit ID",
+		"open": "Go to the operations system"
+	},
+	"auth": {
+		"title": "Sign in",
+		"username": "Username",
+		"password": "Password",
+		"submit": "Sign in",
+		"submitting": "Signing in…",
+		"hint": "Accounts are issued by an administrator. Repeated failures lock the account for a while.",
+		"logout": "Sign out",
+		"logoutFailed": "Could not sign out. Try again later"
+	},
+	"admin": {
+		"title": "Admin",
+		"actions": "Actions",
+		"reason": "Reason",
+		"save": "Save",
+		"saved": "Done",
+		"staleList": "Refresh failed, showing earlier content: {{reason}}",
+		"tabs": {
+			"devices": "Devices",
+			"maintenance": "Maintenance",
+			"audit": "Audit"
+		},
+		"devices": {
+			"none": "No devices yet",
+			"name": "Device",
+			"alias": "Name",
+			"status": "Status",
+			"statuses": {
+				"pending": "Pending",
+				"active": "Active",
+				"revoked": "Revoked"
+			},
+			"gateway": "Gateway",
+			"gatewayHint": "When the gateway fails, its devices show a source error instead of separate lost notices.",
+			"direct": "Directly connected",
+			"verified": "Verified",
+			"yes": "Yes",
+			"no": "No",
+			"chooseGroup": "Choose a group",
+			"approve": "Approve",
+			"group": "Change group",
+			"revoke": "Revoke",
+			"approveTitle": "Approve device {{id}}",
+			"approveHint": "Data is accepted from now on, and users of the chosen group can see the device.",
+			"verifiedLabel": "Verified for operations",
+			"verifiedHint": "Model, recovery method and management authorisation are confirmed. Unverified devices never get an operations link.",
+			"groupTitle": "Change the group of {{name}}",
+			"groupHint": "Only authorised users of the new group can see this device.",
+			"revokeTitle": "Revoke {{name}}",
+			"revokeHint": "Data is rejected at once and the device leaves the panel. History is kept and the device can be approved again."
+		},
+		"maintenance": {
+			"hint": "Data is still collected during maintenance, but no notifications are sent.",
+			"none": "No maintenance periods",
+			"create": "New maintenance",
+			"createHint": "Starts now and ends automatically.",
+			"start": "Start maintenance",
+			"devices": "Devices",
+			"period": "Period",
+			"choose": "Choose devices ({{count}} selected)",
+			"duration": "Duration",
+			"end": "End early",
+			"ended": "Ended",
+			"endTitle": "End maintenance early",
+			"endHint": "Notifications resume at once."
+		},
+		"audit": {
+			"none": "No audit records yet",
+			"time": "Time",
+			"actor": "Actor",
+			"event": "Action",
+			"target": "Target",
+			"result": "Result",
+			"detail": "Details and ID",
+			"ticket": "ticket {{ticket}}",
+			"events": {
+				"login": "Sign in",
+				"logout": "Sign out",
+				"device": {
+					"approve": "Approve device",
+					"group": "Change group",
+					"revoke": "Revoke device"
+				},
+				"maintenance": {
+					"create": "Start maintenance",
+					"end": "End maintenance"
+				},
+				"ops": {
+					"open": "Open operations link"
+				}
+			},
+			"results": {
+				"requested": "Unknown",
+				"success": "Success",
+				"denied": "Denied",
+				"failed": "Failed"
+			}
+		}
+	},
+	"command": {
+		"title": "Search and shortcuts",
+		"placeholder": "Search devices or actions",
+		"empty": "Nothing found",
+		"devices": "Devices",
+		"shortcuts": "Shortcuts",
+		"home": "Go to home",
+		"light": "Use light theme",
+		"dark": "Use dark theme",
+		"system": "Use system theme"
+	},
+	"footer": {
+		"themeBy": "Interface based on "
+	},
+	"error": {
+		"network": "Cannot reach the monitoring service. Check the network and try again",
+		"retry": "Retry",
+		"reloadPage": "Reload page",
+		"sectionFailed": "This section failed to load",
+		"detailPageFailed": "Device details failed to load",
+		"somethingWentWrong": "Something went wrong",
+		"pageNotFound": "Page not found",
+		"backToHome": "Back to home"
+	},
+	"errorCode": {
+		"invalid_credentials": "Wrong username or password, or the account is temporarily locked",
+		"unauthenticated": "Your session has ended. Sign in again",
+		"source_unavailable": "The monitoring centre is unavailable. Try again later",
+		"identity_unavailable": "The sign-in service is unavailable. Try again later",
+		"audit_unavailable": "The audit service has failed, so the action was not carried out",
+		"rate_limited": "Too many requests. Try again shortly",
+		"ops_denied": "You have no valid operations authorisation for this device",
+		"ops_unavailable": "The operations link is not configured correctly",
+		"forbidden": "The request was refused",
+		"not_found": "Not found, or you do not have access"
+	}
+}

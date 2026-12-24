@@ -1,393 +1,140 @@
-import countries from "i18n-iso-countries";
-import enLocale from "i18n-iso-countries/langs/en.json";
-import { useEffect, useState } from "react";
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
+import { ArrowLeftCircleIcon } from "@heroicons/react/24/solid";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
-import { BackIcon } from "@/components/Icon";
-import { ServerDetailLoading } from "@/components/loading/ServerDetailLoading";
-import ServerFlag from "@/components/ServerFlag";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { useWebSocketContext } from "@/hooks/use-websocket-context";
-import { formatBytes } from "@/lib/format";
-import { useRuntimeConfig } from "@/lib/runtime-config";
-import { safeSessionStorage } from "@/lib/storage";
-import { cn, formatNezhaInfo } from "@/lib/utils";
-import NumericText from "./NumericText";
+import { OpsEntry } from "@/features/ops/OpsEntry";
+import { useDiskReading } from "@/features/servers/node-readings";
 import {
-	Accordion,
-	AccordionContent,
-	AccordionItem,
-	AccordionTrigger,
-} from "./ui/accordion";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "./ui/tooltip";
+	hasReadings,
+	reportAge,
+	STATE_META,
+} from "@/features/servers/node-state";
+import { formatBytes, formatDuration, formatTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import type { NodeDetail } from "@/types/api";
 
-export default function ServerDetailOverview({
-	server_id,
-}: {
-	server_id: string;
-}) {
-	const { t } = useTranslation();
+function Info({ label, children }: { label: string; children: ReactNode }) {
+	return (
+		<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
+			<CardContent className="px-1.5 py-1">
+				<section className="flex flex-col items-start gap-0.5">
+					<p className="text-xs text-muted-foreground">{label}</p>
+					<div className="text-xs">{children}</div>
+				</section>
+			</CardContent>
+		</Card>
+	);
+}
+
+/** 从站内进入时回到原页面并恢复筛选与滚动位置，否则回首页。 */
+export function useBack() {
 	const navigate = useNavigate();
-	const { backgroundImage: customBackgroundImage } = useRuntimeConfig();
+	const { state } = useLocation();
+	const fromApp = Boolean((state as { fromApp?: boolean } | null)?.fromApp);
+	return () => (fromApp ? navigate(-1) : navigate("/"));
+}
 
-	const [hasHistory, setHasHistory] = useState(false);
-
-	useEffect(() => {
-		const previousPath = safeSessionStorage.getItem("fromMainPage");
-		if (previousPath) {
-			setHasHistory(true);
-		}
-
-		return () => {
-			if (previousPath) {
-				safeSessionStorage.removeItem("fromMainPage");
-			}
-		};
-	}, []);
-
-	const { lastData, connected } = useWebSocketContext();
-
-	if (!connected && !lastData) {
-		return <ServerDetailLoading />;
-	}
-
-	const linkClick = () => {
-		if (hasHistory) {
-			navigate(-1);
-		} else {
-			navigate("/");
-		}
-	};
-
-	const nezhaWsData = lastData;
-
-	if (!nezhaWsData) {
-		return <ServerDetailLoading />;
-	}
-
-	const server = nezhaWsData.servers.find((s) => s.id === Number(server_id));
-
-	if (!server) {
-		return <ServerDetailLoading />;
-	}
-
-	const {
-		name,
-		online,
-		uptime,
-		version,
-		arch,
-		mem_total,
-		disk_total,
-		country_code,
-		platform,
-		platform_version,
-		cpu_info,
-		gpu_info,
-		load_1,
-		load_5,
-		load_15,
-		net_out_transfer,
-		net_in_transfer,
-		last_active_time_string,
-		boot_time_string,
-	} = formatNezhaInfo(nezhaWsData.now, server);
-
-	countries.registerLocale(enLocale);
+export default function ServerDetailOverview({ node }: { node: NodeDetail }) {
+	const { t } = useTranslation();
+	const back = useBack();
+	const disk = useDiskReading(node);
+	const { icon: StateIcon, badge } = STATE_META[node.state];
+	const now = Date.parse(node.sourceHealth.lastSuccessAt ?? "") || Date.now();
+	const age = reportAge(node, now);
+	const reporting = hasReadings(node);
 
 	return (
-		<div
-			className={cn({
-				"bg-card/70 p-4 rounded-[10px]": customBackgroundImage,
-			})}
-		>
-			<div
-				onClick={linkClick}
-				className="flex flex-none cursor-pointer font-semibold leading-none items-center break-all tracking-tight gap-1 text-xl server-name"
-			>
-				<BackIcon />
-				{name}
+		<div>
+			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+				{/* 与原主题一致，点击名称也可返回；点击按钮的事件由外层处理。 */}
+				<div
+					onClick={back}
+					className="flex min-w-0 cursor-pointer items-center gap-1 text-xl leading-none font-semibold tracking-tight server-name"
+				>
+					<button
+						type="button"
+						aria-label={t("detail.back")}
+						title={t("detail.back")}
+						className="-ml-0.5 shrink-0 rounded-full"
+					>
+						<ArrowLeftCircleIcon aria-hidden="true" className="size-6" />
+					</button>
+					<h1 className="leading-tight wrap-anywhere">{node.name}</h1>
+				</div>
+				<OpsEntry node={node} />
 			</div>
-			<section className="flex flex-wrap gap-2 mt-3">
-				<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-					<CardContent className="px-1.5 py-1">
-						<section className="flex flex-col items-start gap-0.5">
-							<p className="text-xs text-muted-foreground">
-								{t("serverDetail.status")}
-							</p>
+			<section className="mt-3 flex flex-wrap gap-2">
+				<Info label={t("detail.state")}>
+					<div className="-mt-[0.3px] flex items-center gap-1">
+						<Badge
+							className={cn(
+								"w-fit gap-0.5 rounded-[6px] px-1 py-0 text-[9px] text-white dark:text-white",
+								badge,
+							)}
+						>
+							<StateIcon aria-hidden="true" className="size-2.5" />
+							{t(`state.${node.state}`)}
+						</Badge>
+						{node.maintenance && (
 							<Badge
-								className={cn(
-									"text-[9px] rounded-[6px] w-fit px-1 py-0 -mt-[0.3px] dark:text-white",
-									{
-										" bg-green-800": online,
-										" bg-red-600": !online,
-									},
-								)}
+								variant="outline"
+								className="w-fit rounded-[6px] px-1 py-0 text-[9px]"
 							>
-								{online ? t("serverDetail.online") : t("serverDetail.offline")}
+								{t("node.maintenance")}
 							</Badge>
-						</section>
-					</CardContent>
-				</Card>
-				{online && (
-					<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-						<CardContent className="px-1.5 py-1">
-							<section className="flex flex-col items-start gap-0.5">
-								<p className="text-xs text-muted-foreground">
-									{t("serverDetail.uptime")}
-								</p>
-								<NumericText
-									value={
-										uptime / 86400 >= 1
-											? `${Math.floor(uptime / 86400)} ${t("serverDetail.days")} ${Math.floor((uptime % 86400) / 3600)} ${t("serverDetail.hours")}`
-											: `${Math.floor(uptime / 3600)} ${t("serverDetail.hours")}`
-									}
-									className="text-xs"
-								/>
-							</section>
-						</CardContent>
-					</Card>
+						)}
+					</div>
+				</Info>
+				{node.uptimeSec !== null && (
+					<Info label={t("metric.uptime")}>
+						{formatDuration(node.uptimeSec, t, 2)}
+					</Info>
 				)}
-				{version && (
-					<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-						<CardContent className="px-1.5 py-1">
-							<section className="flex flex-col items-start gap-0.5">
-								<p className="text-xs text-muted-foreground">
-									{t("serverDetail.version")}
-								</p>
-								<div className="text-xs">{version} </div>
-							</section>
-						</CardContent>
-					</Card>
+				{node.groups.length > 0 && (
+					<Info label={t("group.label")}>
+						{node.groups.map((group) => group.name).join(t("listSeparator"))}
+					</Info>
 				)}
-				{arch && (
-					<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-						<CardContent className="px-1.5 py-1">
-							<section className="flex flex-col items-start gap-0.5">
-								<p className="text-xs text-muted-foreground">
-									{t("serverDetail.arch")}
-								</p>
-								<div className="text-xs">{arch} </div>
-							</section>
-						</CardContent>
-					</Card>
-				)}
-
-				{mem_total ? (
-					<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-						<CardContent className="px-1.5 py-1">
-							<section className="flex flex-col items-start gap-0.5">
-								<p className="text-xs text-muted-foreground">
-									{t("serverDetail.mem")}
-								</p>
-								<div className="text-xs">{formatBytes(mem_total)}</div>
-							</section>
-						</CardContent>
-					</Card>
-				) : null}
-
-				{disk_total ? (
-					<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-						<CardContent className="px-1.5 py-1">
-							<section className="flex flex-col items-start gap-0.5">
-								<p className="text-xs text-muted-foreground">
-									{t("serverDetail.disk")}
-								</p>
-								<div className="text-xs">{formatBytes(disk_total)}</div>
-							</section>
-						</CardContent>
-					</Card>
-				) : null}
-
-				{country_code && (
-					<TooltipProvider delayDuration={100}>
-						<Tooltip>
-							<TooltipTrigger asChild>
-								<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-									<CardContent className="px-1.5 py-1">
-										<section className="flex flex-col items-start gap-0.5">
-											<p className="text-xs text-muted-foreground">
-												{t("serverDetail.region")}
-											</p>
-											<section className="flex items-start gap-1">
-												<div className="text-xs text-start">
-													{country_code?.toUpperCase()}
-												</div>
-												{country_code && (
-													<ServerFlag
-														className="text-[11px] -mt-px"
-														country_code={country_code}
-													/>
-												)}
-											</section>
-										</section>
-									</CardContent>
-								</Card>
-							</TooltipTrigger>
-							<TooltipContent>
-								<p>{countries.getName(country_code?.toUpperCase(), "en")}</p>
-							</TooltipContent>
-						</Tooltip>
-					</TooltipProvider>
+				<Info label={t("detail.interval")}>
+					{t("sampling.seconds", { count: node.intervalSec })}
+				</Info>
+				{node.capabilities.includes("disk") && reporting && (
+					<Info label={t("detail.dataDisk")}>
+						{[
+							node.diskMount,
+							node.diskState === "ok" || node.diskState === "unknown"
+								? null
+								: (disk.tag ?? disk.value),
+							node.diskAvailBytes === null
+								? null
+								: t("disk.available", {
+										size: formatBytes(node.diskAvailBytes),
+									}),
+						]
+							.filter(Boolean)
+							.join(" · ") || t("disk.unknown")}
+					</Info>
 				)}
 			</section>
-			<section className="flex flex-wrap gap-2 mt-1">
-				{platform && (
-					<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-						<CardContent className="px-1.5 py-1">
-							<section className="flex flex-col items-start gap-0.5">
-								<p className="text-xs text-muted-foreground">
-									{t("serverDetail.system")}
-								</p>
-								<div className="text-xs">
-									{" "}
-									{platform} {platform_version ? ` - ${platform_version}` : ""}
-								</div>
-							</section>
-						</CardContent>
-					</Card>
-				)}
-				{cpu_info.length > 0 && (
-					<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-						<CardContent className="px-1.5 py-1">
-							<section className="flex flex-col items-start gap-0.5">
-								<p className="text-xs text-muted-foreground">{"CPU"}</p>
-								<div className="text-xs"> {cpu_info.join(", ")}</div>
-							</section>
-						</CardContent>
-					</Card>
-				)}
-				{gpu_info.length > 0 && (
-					<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-						<CardContent className="px-1.5 py-1">
-							<section className="flex flex-col items-start gap-0.5">
-								<p className="text-xs text-muted-foreground">{"GPU"}</p>
-								<div className="text-xs">{gpu_info.join(", ")}</div>
-							</section>
-						</CardContent>
-					</Card>
-				)}
-			</section>
-			<section className="flex flex-wrap gap-2 mt-1">
-				<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-					<CardContent className="px-1.5 py-1">
-						<section className="flex flex-col items-start gap-0.5">
-							<p className="text-xs text-muted-foreground">{"Load"}</p>
-							<div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
-								{[
-									{ label: "1m", value: load_1 },
-									{ label: "5m", value: load_5 },
-									{ label: "15m", value: load_15 },
-								].map(({ label, value }) => (
-									<div key={label} className="flex items-center gap-1">
-										<span className="text-[10px] text-muted-foreground">
-											{label}
-										</span>
-										<NumericText value={`${value}`} className="text-xs" />
-									</div>
-								))}
-							</div>
-						</section>
-					</CardContent>
-				</Card>
-				{net_out_transfer ? (
-					<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-						<CardContent className="px-1.5 py-1">
-							<section className="flex flex-col items-start gap-0.5">
-								<p className="text-xs text-muted-foreground">
-									{t("serverDetail.upload")}
-								</p>
-								{net_out_transfer ? (
-									<NumericText
-										value={formatBytes(net_out_transfer)}
-										className="text-xs"
-									/>
-								) : (
-									<div className="text-xs"> {t("serverDetail.unknown")}</div>
-								)}
-							</section>
-						</CardContent>
-					</Card>
-				) : null}
-				{net_in_transfer ? (
-					<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-						<CardContent className="px-1.5 py-1">
-							<section className="flex flex-col items-start gap-0.5">
-								<p className="text-xs text-muted-foreground">
-									{t("serverDetail.download")}
-								</p>
-								{net_in_transfer ? (
-									<NumericText
-										value={formatBytes(net_in_transfer)}
-										className="text-xs"
-									/>
-								) : (
-									<div className="text-xs"> {t("serverDetail.unknown")}</div>
-								)}
-							</section>
-						</CardContent>
-					</Card>
-				) : null}
-			</section>
-			<section className="flex flex-wrap gap-2 mt-1">
-				{server?.state.temperatures &&
-					server?.state.temperatures.length > 0 && (
-						<section className="flex flex-wrap gap-2 ml-1.5">
-							<Accordion type="single" collapsible className="w-fit">
-								<AccordionItem value="item-1" className="border-none">
-									<AccordionTrigger className="text-xs py-0 text-muted-foreground font-normal">
-										{t("serverDetail.temperature")}
-									</AccordionTrigger>
-									<AccordionContent className="pb-0">
-										<section className="flex items-start flex-wrap gap-2">
-											{server?.state.temperatures.map((item, index) => (
-												<div className="text-xs flex items-center" key={index}>
-													<p className="font-semibold">{item.Name}</p>:{" "}
-													{item.Temperature.toFixed(2)} °C
-												</div>
-											))}
-										</section>
-									</AccordionContent>
-								</AccordionItem>
-							</Accordion>
-						</section>
-					)}
-			</section>
-
-			<section className="flex flex-wrap gap-2 mt-1">
-				<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-					<CardContent className="px-1.5 py-1">
-						<section className="flex flex-col items-start gap-0.5">
-							<p className="text-xs text-muted-foreground">
-								{t("serverDetail.bootTime")}
-							</p>
-							<div className="text-xs">
-								{boot_time_string ? boot_time_string : "N/A"}
-							</div>
-						</section>
-					</CardContent>
-				</Card>
-				<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-					<CardContent className="px-1.5 py-1">
-						<section className="flex flex-col items-start gap-0.5">
-							<p className="text-xs text-muted-foreground">
-								{t("serverDetail.lastActive")}
-							</p>
-							<NumericText
-								value={
-									last_active_time_string ? last_active_time_string : "N/A"
-								}
-								className="text-xs"
-							/>
-						</section>
-					</CardContent>
-				</Card>
+			<section className="mt-1 flex flex-wrap gap-2">
+				<Info label={t("node.lastReport")}>
+					{node.asOf === null
+						? t("node.never")
+						: `${formatTime(Date.parse(node.asOf))}${
+								age === null
+									? ""
+									: ` · ${t("node.ago", { duration: formatDuration(age, t) })}`
+							}`}
+				</Info>
+				<Info label={t("detail.meaning")}>
+					{t(`stateHint.${node.state}`, {
+						late: node.intervalSec * 2,
+						lost: node.intervalSec * 3,
+					})}
+				</Info>
 			</section>
 		</div>
 	);

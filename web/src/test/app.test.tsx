@@ -1,325 +1,265 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import {
-	act,
-	fireEvent,
-	render,
-	screen,
-	waitFor,
-} from "@testing-library/react";
-import { Link } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import App from "@/App";
-import { loadServerDetail } from "@/lib/server-detail-preload";
-import { createTestQueryClient } from "@/test/utils";
+// 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { LONG_NAME } from "../../../tests/fixtures/api.mjs";
+import { renderApp, VIEWER } from "./app";
 
-const appMocks = vi.hoisted(() => ({
-	backgroundImage: undefined as string | undefined,
-	fetchSetting: vi.fn(),
-	injectContext: vi.fn(),
-	setTheme: vi.fn(),
-	detailGate: null as Promise<void> | null,
-}));
+const cards = () => [
+	...document.querySelectorAll<HTMLElement>(".server-card-list a"),
+];
+const card = (id: string) =>
+	document.querySelector<HTMLElement>(`a[href="/server/${id}"]`);
 
-vi.mock("../components/DashCommand", () => ({
-	DashCommand: () => <div>dash-command</div>,
-}));
+describe("登录", () => {
+	it("未登录转到登录页，登录后回到原地址", async () => {
+		const { user, requests } = renderApp("/alerts", { signedIn: null });
+		await user.type(await screen.findByLabelText("用户名"), "viewer");
+		await user.type(screen.getByLabelText("密码"), "wrong");
+		await user.click(screen.getByRole("button", { name: "登录" }));
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			"用户名或密码错误",
+		);
+		await user.type(screen.getByLabelText("密码"), "right{Enter}");
+		expect(await screen.findByRole("heading", { name: "告警" })).toBeVisible();
+		expect(window.location.pathname).toBe("/alerts");
+		// 密码只出现在请求体，不出现在地址中。
+		expect(requests.every(({ path }) => !path.includes("right"))).toBe(true);
+	});
 
-vi.mock("../components/Footer", () => ({
-	default: () => <footer>footer</footer>,
-}));
+	it("访客看不到管理入口，直接访问为 404", async () => {
+		renderApp("/admin", { signedIn: VIEWER });
+		expect(await screen.findByText("404")).toBeVisible();
+		expect(screen.queryByRole("link", { name: "管理" })).toBeNull();
+	});
 
-vi.mock("../components/Header", () => ({
-	default: ({ configurationLoading }: { configurationLoading?: boolean }) => (
-		<header aria-busy={configurationLoading}>header</header>
-	),
-	RefreshToast: () => <div>refresh-toast</div>,
-}));
+	it("退出后清除设备数据", async () => {
+		const { user, client } = renderApp("/");
+		await waitFor(() => expect(cards()).toHaveLength(24));
+		await user.click(screen.getAllByRole("button", { name: "退出" })[0]);
+		expect(await screen.findByLabelText("用户名")).toBeVisible();
+		expect(client.getQueryData(["nodes"])).toBeUndefined();
+	});
+});
 
-vi.mock("../pages/Server", () => ({
-	default: ({ backendError }: { backendError?: Error | null }) => (
-		<div>
-			<div>server-page</div>
-			<Link to="/server/6">open-detail</Link>
-			{backendError && <p>{backendError.message}</p>}
-		</div>
-	),
-}));
-
-vi.mock("../pages/ServerDetail", () => ({
-	default: () => {
-		if (appMocks.detailGate) throw appMocks.detailGate;
-		return <div>server-detail-page</div>;
-	},
-}));
-
-vi.mock("../hooks/use-background", () => ({
-	useBackground: () => ({ backgroundImage: appMocks.backgroundImage }),
-}));
-
-vi.mock("../hooks/use-theme", () => ({
-	useTheme: () => ({ setTheme: appMocks.setTheme }),
-}));
-
-vi.mock("../lib/inject", () => ({
-	InjectContext: appMocks.injectContext,
-}));
-
-vi.mock("../lib/nezha-api", () => ({
-	fetchSetting: appMocks.fetchSetting,
-}));
-
-function settingResponse(customCode = "") {
-	return {
-		success: true,
-		data: {
-			config: {
-				debug: false,
-				language: "zh-CN",
-				site_name: "Nezha",
-				user_template: "",
-				admin_template: "",
-				custom_code: customCode,
-			},
-			version: "1.0.0",
-		},
-	};
-}
-
-function renderApp(route = "/") {
-	window.history.pushState({}, "", route);
-	const queryClient = createTestQueryClient();
-
-	return {
-		queryClient,
-		...render(
-			<QueryClientProvider client={queryClient}>
-				<App />
-			</QueryClientProvider>,
-		),
-	};
-}
-
-describe("App", () => {
-	it("renders an already preloaded detail route synchronously without a fallback flash", async () => {
+describe("首页", () => {
+	it("各种状态分别显示，不编造读数", async () => {
 		renderApp("/");
-		await screen.findByText("server-page");
+		await waitFor(() => expect(cards()).toHaveLength(24));
+		expect(card("dev-0004")).toHaveTextContent("96.40%");
+		expect(card("dev-0008")).toHaveTextContent("只读");
+		expect(card("dev-0009")).toHaveTextContent("失联 · 3 小时前上报");
+		expect(card("dev-0009")).not.toHaveTextContent("CPU");
+		expect(card("dev-0011")).toHaveTextContent("未挂载");
+		expect(card("dev-0015")).toHaveTextContent("读取失败");
+		expect(card("dev-0019")).toHaveTextContent("CPU—内存—磁盘—上行—下行—");
+	});
+
+	it("名称按纯文本显示", async () => {
+		renderApp("/", { scenario: "names" });
+		await waitFor(() => expect(cards()).toHaveLength(24));
+		expect(document.querySelector("main img[src='x']")).toBeNull();
+		expect(card("dev-0002")).toHaveTextContent('<img src=x onerror="');
+		expect(
+			within(card("dev-0001") as HTMLElement).getByTitle(LONG_NAME),
+		).toBeVisible();
+	});
+
+	it("搜索无结果时可以清除条件", async () => {
+		const { user } = renderApp("/");
+		await waitFor(() => expect(cards()).toHaveLength(24));
+		await user.click(screen.getByRole("button", { name: "搜索设备" }));
+		await user.keyboard("不存在的设备");
+		expect(await screen.findByText("没有符合条件的设备")).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "清除筛选条件" }));
+		expect(cards()).toHaveLength(24);
+	});
+
+	it("状态、分组、排序与列表视图", async () => {
+		const { user } = renderApp("/");
+		await waitFor(() => expect(cards()).toHaveLength(24));
+		await user.click(screen.getByRole("button", { name: /^失联设备/ }));
+		expect(cards()).toHaveLength(2);
+		await user.click(screen.getByRole("button", { name: /^设备总数/ }));
+		await user.click(screen.getByRole("button", { name: "VPS" }));
+		expect(cards()).toHaveLength(2);
+		await user.click(screen.getByRole("button", { name: "全部" }));
+		await user.selectOptions(screen.getByLabelText("排序方式"), "disk");
+		expect(cards()[0]).toHaveTextContent("采集终端 004");
+		await user.click(screen.getByRole("button", { name: "改为升序" }));
+		expect(cards()[0]).toHaveTextContent("采集终端 001");
+		expect(localStorage.getItem("sortType")).toBe("disk");
+		await user.click(screen.getByRole("button", { name: "列表视图" }));
+		expect(document.querySelectorAll(".server-inline-list a")).toHaveLength(24);
+		await user.click(screen.getByRole("button", { name: /^按状态筛选/ }));
+		await user.click(screen.getByRole("menuitemradio", { name: /延迟/ }));
+		expect(document.querySelectorAll(".server-inline-list a")).toHaveLength(1);
+	});
+
+	it.each([
+		["没有可查看的设备", { count: 0 }],
+		["暂时无法获取监控数据", { scenario: "down" }],
+		["正在等待首次数据", { scenario: "waiting", count: 2 }],
+	])("空态：%s", async (text, options) => {
+		renderApp("/", options);
+		expect(await screen.findByText(text)).toBeVisible();
+	});
+
+	it("采集来源异常时说明影响范围", async () => {
+		renderApp("/", { scenario: "degraded" });
+		expect(await screen.findByText(/受影响：一号采集网关/)).toBeVisible();
+	});
+
+	it("刷新失败时保留旧数据并提示", async () => {
+		const { user, network } = renderApp("/");
+		await waitFor(() => expect(cards()).toHaveLength(24));
+		network.down = true;
+		await user.click(screen.getByTitle("立即刷新"));
+		expect(await screen.findByText(/无法连接监控服务/)).toBeVisible();
+		expect(cards()).toHaveLength(24);
+	});
+
+	it("需要关注列表与命令面板可以打开设备", async () => {
+		const { user } = renderApp("/");
+		await user.click(
+			await screen.findByRole("button", { name: "3 项需要关注" }),
+		);
+		expect(await screen.findByRole("dialog")).toHaveTextContent("内存 92.7%");
+		await user.keyboard("{Escape}{Control>}k{/Control}dev-0002");
+		await user.click(
+			await screen.findByRole("option", { name: /采集终端 002/ }),
+		);
+		expect(window.location.pathname).toBe("/server/dev-0002");
+	});
+
+	it("切换语言与主题", async () => {
+		const { user } = renderApp("/");
+		await user.click(await screen.findByRole("button", { name: "切换主题" }));
+		await user.click(screen.getByRole("menuitemradio", { name: "暗色" }));
+		expect(document.documentElement).toHaveClass("dark");
+		await user.keyboard("{Escape}");
+		await user.click(screen.getByRole("button", { name: "切换语言" }));
+		await user.click(screen.getByRole("menuitemradio", { name: "English" }));
+		expect(document.documentElement.lang).toBe("en-US");
+		await user.click(screen.getByRole("menuitemradio", { name: "简体中文" }));
+	});
+});
+
+describe("设备详情", () => {
+	it("显示读数、采样情况与数据表", async () => {
+		const { user, requests } = renderApp("/server/dev-0002");
+		expect(
+			await screen.findByRole("heading", { name: "采集终端 002" }),
+		).toBeVisible();
+		await user.click(await screen.findByRole("button", { name: "查看数据表" }));
+		const dialog = await screen.findByRole("dialog");
+		expect(within(dialog).getByText("无数据")).toBeVisible();
+		await user.selectOptions(within(dialog).getByLabelText("指标"), "上行");
+		expect(within(dialog).getAllByText(/[KM]b\/s$/).length).toBeGreaterThan(20);
+		await user.keyboard("{Escape}");
+		await user.click(screen.getByRole("button", { name: "24 小时" }));
 		await waitFor(() =>
-			expect(screen.getByText("header")).toHaveAttribute("aria-busy", "false"),
-		);
-		await loadServerDetail();
-		fireEvent.click(screen.getByText("open-detail"));
-		expect(screen.getByText("server-detail-page")).toBeInTheDocument();
-		expect(
-			screen.queryByRole("status", { name: "serviceTracker.loading" }),
-		).not.toBeInTheDocument();
-	});
-
-	it("shows the detail skeleton instead of an empty route while detail content is loading", async () => {
-		let release = () => {};
-		appMocks.detailGate = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		renderApp("/server/6");
-		expect(
-			await screen.findByRole("status", { name: "serviceTracker.loading" }),
-		).toBeInTheDocument();
-		expect(screen.getByText("header")).toBeInTheDocument();
-		expect(screen.queryByText("server-detail-page")).not.toBeInTheDocument();
-		await act(async () => {
-			appMocks.detailGate = null;
-			release();
-		});
-		expect(await screen.findByText("server-detail-page")).toBeInTheDocument();
-		expect(
-			screen.queryByRole("status", { name: "serviceTracker.loading" }),
-		).not.toBeInTheDocument();
-	});
-
-	beforeEach(() => {
-		appMocks.backgroundImage = undefined;
-		appMocks.detailGate = null;
-		appMocks.fetchSetting.mockResolvedValue(settingResponse());
-		appMocks.injectContext.mockResolvedValue(undefined);
-	});
-
-	it("renders the main shell after settings load and applies global theme/background settings", async () => {
-		Object.assign(window, {
-			ForceTheme: "dark",
-			CustomMobileBackgroundImage: "/mobile.png",
-		});
-		appMocks.backgroundImage = "/desktop.png";
-
-		const { container } = renderApp();
-
-		expect(await screen.findByText("server-page")).toBeInTheDocument();
-		expect(screen.getByText("refresh-toast")).toBeInTheDocument();
-		expect(screen.getByText("header")).toBeInTheDocument();
-		expect(screen.getByText("dash-command")).toBeInTheDocument();
-		expect(screen.getByText("footer")).toBeInTheDocument();
-		expect(appMocks.setTheme).toHaveBeenCalledWith("dark");
-		expect(
-			Array.from(container.querySelectorAll<HTMLElement>("[style]")).some(
-				(element) => element.style.backgroundImage.includes("/desktop.png"),
+			expect(requests.some(({ path }) => path.includes("range=24h"))).toBe(
+				true,
 			),
-		).toBe(true);
+		);
+		await user.click(screen.getByRole("button", { name: "告警" }));
+		expect(await screen.findByText("已恢复")).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "返回" }));
+		expect(window.location.pathname).toBe("/");
+	});
+
+	it.each([
+		["dev-0019", "没有性能曲线"],
+		["dev-0017", "收到第一次上报后"],
+	])("%s 没有曲线时说明原因", async (id, text) => {
+		const { requests } = renderApp(`/server/${id}`);
+		expect(await screen.findByText(new RegExp(text))).toBeVisible();
+		if (id === "dev-0019")
+			expect(requests.some(({ path }) => path.includes("history"))).toBe(false);
+	});
+
+	it("不存在或无权访问的设备显示同样的提示", async () => {
+		renderApp("/server/other");
 		expect(
-			Array.from(container.querySelectorAll<HTMLElement>("[style]")).some(
-				(element) => element.style.backgroundImage.includes("/mobile.png"),
-			),
-		).toBe(true);
+			await screen.findByText("设备不存在，或当前账号无权查看"),
+		).toBeVisible();
 	});
 
-	it("shows the backend error without blocking the shell", async () => {
-		appMocks.fetchSetting.mockRejectedValue(new Error("settings unavailable"));
-		renderApp();
-		expect(await screen.findByText("settings unavailable")).toBeInTheDocument();
-		expect(screen.queryByRole("status")).not.toBeInTheDocument();
+	it("运维入口只对已授权设备出现，登记工单后给出外部地址", async () => {
+		const { user, requests } = renderApp("/server/dev-0001");
+		await user.click(await screen.findByRole("button", { name: "运维入口" }));
+		await user.type(screen.getByLabelText("工单编号"), "OPS-7{Enter}");
+		const link = await screen.findByRole("link", { name: "前往运维系统" });
+		expect(link).toHaveAttribute("rel", "noopener noreferrer");
+		const write = requests.find(({ method }) => method === "POST");
+		expect(write?.init?.headers).toMatchObject({ "X-CSRF-Token": "mock-csrf" });
 	});
 
-	it("injects custom code while keeping the app shell visible", async () => {
-		appMocks.fetchSetting.mockResolvedValue(
-			settingResponse("<script>custom</script>"),
+	it("未授权设备没有运维入口", async () => {
+		const { requests } = renderApp("/server/dev-0002");
+		await screen.findByRole("heading", { name: "采集终端 002" });
+		await waitFor(() =>
+			expect(requests.some(({ path }) => path.includes("/ops/"))).toBe(true),
 		);
+		expect(screen.queryByRole("button", { name: "运维入口" })).toBeNull();
+	});
+});
 
-		renderApp();
+it("告警按分组和级别筛选", async () => {
+	const { user } = renderApp("/alerts");
+	await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(4));
+	await user.click(screen.getByRole("button", { name: "旧固件" }));
+	expect(screen.getAllByRole("listitem").length).toBeLessThan(4);
+	await user.selectOptions(screen.getByLabelText("按严重程度筛选"), "warning");
+	expect(await screen.findByText("没有告警")).toBeVisible();
+});
 
-		await waitFor(() => {
-			expect(appMocks.injectContext).toHaveBeenCalledWith(
-				"<script>custom</script>",
-				expect.objectContaining({ signal: expect.any(AbortSignal) }),
-			);
-		});
-		expect(await screen.findByText("server-page")).toBeInTheDocument();
+describe("管理", () => {
+	it("审核、调整分组与撤销", async () => {
+		const { user } = renderApp("/admin", { count: 3 });
+		await user.click(await screen.findByRole("button", { name: /^审核通过/ }));
+		let dialog = within(await screen.findByRole("dialog"));
+		await user.clear(dialog.getByLabelText("别名"));
+		await user.type(dialog.getByLabelText("别名"), "新主机");
+		await user.selectOptions(dialog.getByLabelText("分组"), "VPS");
+		await user.click(dialog.getByRole("button", { name: "审核通过" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+		await user.click(screen.getByRole("button", { name: /调整分组.*001/ }));
+		dialog = within(await screen.findByRole("dialog"));
+		await user.selectOptions(dialog.getByLabelText("分组"), "VPS");
+		await user.click(dialog.getByRole("button", { name: "保存" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+		await user.click(screen.getByRole("button", { name: /撤销.*002/ }));
+		dialog = within(await screen.findByRole("dialog"));
+		await user.type(dialog.getByLabelText("原因"), "报废");
+		await user.click(dialog.getByRole("button", { name: "撤销" }));
+		expect(await screen.findByText("已撤销")).toBeVisible();
+
+		await user.click(screen.getByRole("button", { name: "审计" }));
+		expect(await screen.findByText("撤销设备")).toBeVisible();
 	});
 
-	it("waits for custom code and reports injection failures without hiding the shell", async () => {
-		let reject!: (error: Error) => void;
-		appMocks.fetchSetting.mockResolvedValue(
-			settingResponse("<script src='/slow.js'></script>"),
+	it("新建与提前结束维护期", async () => {
+		const { user } = renderApp("/admin", { count: 3 });
+		await user.click(await screen.findByRole("button", { name: "维护期" }));
+		await user.click(await screen.findByRole("button", { name: "新建维护期" }));
+		const dialog = within(await screen.findByRole("dialog"));
+		const start = dialog.getByRole("button", { name: "开始维护" });
+		expect(start).toBeDisabled();
+		await user.click(dialog.getAllByRole("checkbox")[0]);
+		await user.click(dialog.getAllByRole("checkbox")[1]);
+		await user.click(dialog.getAllByRole("checkbox")[1]);
+		await user.selectOptions(dialog.getByLabelText("时长"), "1 天");
+		await user.type(dialog.getByLabelText("原因"), "换电源");
+		await user.click(start);
+		await user.click(await screen.findByRole("button", { name: "提前结束" }));
+		await user.click(
+			within(await screen.findByRole("dialog")).getByRole("button", {
+				name: "提前结束",
+			}),
 		);
-		appMocks.injectContext.mockImplementation((code: string) =>
-			code
-				? new Promise((_, fail) => {
-						reject = fail;
-					})
-				: Promise.resolve(),
-		);
-		renderApp();
-		await waitFor(() => expect(reject).toBeDefined());
-		expect(screen.getByText("header")).toHaveAttribute("aria-busy", "true");
-		expect(screen.getByText("server-page")).toBeInTheDocument();
-		await act(async () => reject(new Error("resource failed")));
-		expect(screen.queryByRole("status")).not.toBeInTheDocument();
-		expect(screen.getByRole("alert")).toHaveTextContent("resource failed");
-		expect(screen.getByText("server-page")).toBeInTheDocument();
-	});
-
-	it("keeps the shell visible and header busy while fetching settings and initializing scripts", async () => {
-		appMocks.injectContext.mockClear();
-		let resolveSettings!: (value: ReturnType<typeof settingResponse>) => void;
-		let finish!: () => void;
-		appMocks.fetchSetting.mockImplementation(
-			() =>
-				new Promise((resolve) => {
-					resolveSettings = resolve;
-				}),
-		);
-		appMocks.injectContext.mockImplementation(
-			() =>
-				new Promise<void>((resolve) => {
-					finish = resolve;
-				}),
-		);
-		renderApp();
-		expect(screen.getByText("header")).toHaveAttribute("aria-busy", "true");
-		expect(screen.getByText("header")).toBeInTheDocument();
-		await act(async () => {});
-		expect(screen.getByText("server-page")).toBeInTheDocument();
-		expect(appMocks.injectContext).not.toHaveBeenCalled();
-		await act(async () =>
-			resolveSettings(settingResponse("<script src='/slow.js'></script>")),
-		);
-		await waitFor(() => expect(finish).toBeDefined());
-		expect(screen.getByText("header")).toHaveAttribute("aria-busy", "true");
-		expect(screen.getByText("header")).toBeInTheDocument();
-		await act(async () => finish());
-		expect(screen.getByText("header")).toHaveAttribute("aria-busy", "false");
-		expect(screen.queryByRole("status")).not.toBeInTheDocument();
-		expect(screen.getByText("server-page")).toBeInTheDocument();
-	});
-
-	it("ignores stale initialization after configuration replacement and aborts on unmount", async () => {
-		let finishOld!: (cleanup: () => void) => void;
-		let oldSignal!: AbortSignal;
-		appMocks.fetchSetting.mockResolvedValue(settingResponse("old"));
-		appMocks.injectContext.mockImplementation(
-			(code: string, { signal }: { signal: AbortSignal }) => {
-				if (code === "old") {
-					oldSignal = signal;
-					return new Promise((resolve) => {
-						finishOld = resolve;
-					});
-				}
-				return Promise.resolve();
-			},
-		);
-		const { queryClient, unmount } = renderApp();
-		await waitFor(() => expect(finishOld).toBeDefined());
-		act(() => {
-			queryClient.setQueryData(["setting"], settingResponse("new"));
-		});
-		await waitFor(() => expect(oldSignal.aborted).toBe(true));
-		expect(oldSignal.aborted).toBe(true);
-		const cleanup = vi.fn();
-		await act(async () => finishOld(cleanup));
-		expect(cleanup).toHaveBeenCalledOnce();
-		expect(screen.queryByRole("status")).not.toBeInTheDocument();
-		const latestSignal =
-			appMocks.injectContext.mock.calls[
-				appMocks.injectContext.mock.calls.length - 1
-			]?.[1].signal;
-		unmount();
-		expect(latestSignal.aborted).toBe(true);
-	});
-
-	it("renders the app shell when initial settings fetch fails", async () => {
-		appMocks.fetchSetting.mockRejectedValue(new Error("settings failed"));
-
-		renderApp();
-
-		expect(await screen.findByText("server-page")).toBeInTheDocument();
-		expect(screen.getByText("refresh-toast")).toBeInTheDocument();
-		expect(screen.getByText("header")).toBeInTheDocument();
-		expect(screen.getByText("dash-command")).toBeInTheDocument();
-		expect(screen.getByText("footer")).toBeInTheDocument();
-		expect(await screen.findByText("settings failed")).toBeInTheDocument();
-	});
-
-	it("keeps rendering with stale settings when a later settings refetch fails", async () => {
-		let requestCount = 0;
-		appMocks.fetchSetting.mockImplementation(() => {
-			requestCount += 1;
-			return requestCount === 1
-				? Promise.resolve(settingResponse())
-				: Promise.reject(new Error("settings failed"));
-		});
-
-		const { queryClient } = renderApp();
-
-		expect(await screen.findByText("server-page")).toBeInTheDocument();
-
-		await queryClient.refetchQueries({ queryKey: ["setting"] });
-
-		await waitFor(() => {
-			expect(appMocks.fetchSetting.mock.calls.length).toBeGreaterThanOrEqual(2);
-		});
-		expect(screen.getByText("server-page")).toBeInTheDocument();
-		expect(screen.queryByText("settings failed")).not.toBeInTheDocument();
-	});
-
-	it("routes server detail paths through the app router", async () => {
-		renderApp("/server/42");
-
-		expect(await screen.findByText("server-detail-page")).toBeInTheDocument();
+		expect(await screen.findByText("已结束")).toBeVisible();
 	});
 });
