@@ -32,6 +32,7 @@ print("登记设备", flush=True)
 for name, part in (("旧固件", ids[: args.devices * 6 // 10]), ("新固件", ids[args.devices * 6 // 10: args.devices * 9 // 10]), ("VPS", ids[args.devices * 9 // 10:])):
     approve(ad, part, lambda i: f"压测设备 {i[5:]}", groups[name], "" if name == "VPS" else "gw-01")
 
+approved = time.time()
 stop = threading.Event()
 phase = {i: rng.random() * 60 for i in ids}
 write_errors = []
@@ -62,9 +63,9 @@ def feed():
             try:
                 reply = trapper(batch)
                 if "failed: 0" not in reply["info"]:
-                    write_errors.append(reply["info"])
+                    write_errors.append((time.time(), reply["info"]))
             except OSError as e:
-                write_errors.append(str(e))
+                write_errors.append((time.time(), str(e)))
 
 
 threading.Thread(target=feed, daemon=True).start()
@@ -147,17 +148,19 @@ def stats(kind):
     return {"count": len(values), "p50": round(at(.5), 1), "p95": round(at(.95), 1), "p99": round(at(.99), 1), "max": round(values[-1], 1)}
 
 
+late_errors = [w for w in write_errors if w[0] >= begin + WARMUP]  # 刚审核的设备约 10 秒后才被采集服务接受
 errors = [s for s in measured if not s[3]]
 rate = len(errors) / len(measured) * 100
 result = {"minutes": args.minutes, "devices": args.devices, "viewers": args.viewers,
           "latencyMs": {k: stats(k) for k in ("list", "alerts", "node", "history") if any(s[1] == k for s in measured)},
-          "requests": len(measured), "errorPct": round(rate, 3), "writeErrors": len(write_errors),
+          "requests": len(measured), "errorPct": round(rate, 3), "writeErrors": len(late_errors), "writeErrorsBeforeWarmup": len(write_errors) - len(late_errors),
           "minOnline": online_low, "peakMemoryMiB": {k: round(v / 2**20, 1) for k, v in sorted(peak.items())}}
 print(json.dumps(result, ensure_ascii=False, indent=2))
 for s in errors[:5]:
     print("错误样本", s[1], s[4])
 r.check("列表 P95 不超过 500 ms", result["latencyMs"]["list"]["p95"] <= 500)
 r.check("错误率低于 0.5%", rate < 0.5)
-r.check("采样写入没有失败", not write_errors, write_errors[:2] or "")
+r.check("预热后采样写入没有失败", not late_errors, late_errors[:2] or "")
+r.check("预热前的写入失败只出现在审核后 15 秒内", all(w[0] < approved + 15 for w in write_errors), "")
 r.check("预热后全部设备保持正常", online_low == args.devices, f"最低 {online_low}")
 r.finish()
