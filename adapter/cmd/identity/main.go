@@ -121,7 +121,8 @@ func openAssist(timeout time.Duration) (*identity.Assist, error) {
 		Store: store, Token: func() (string, error) { return config.ReadSecret(tokenFile) },
 		PublicURL: strings.TrimRight(c.Optional("PUBLIC_URL"), "/"), AgentServer: c.Optional("AGENT_SERVER"),
 		GatewayID: c.Optional("LOCAL_GATEWAY_ID"), GatewayAddr: c.Optional("LOCAL_GATEWAY_ADDR"),
-		AdapterURL: adapterURL, HTTP: &http.Client{Timeout: 3 * timeout},
+		GatewayPublic: strings.EqualFold(c.Optional("LOCAL_GATEWAY_PUBLIC"), "yes"),
+		AdapterURL:    adapterURL, HTTP: &http.Client{Timeout: 3 * timeout},
 		KeyLimit: ratelimit.New(240, 60), EnrollLimit: ratelimit.New(30, 100),
 	}
 	if a.PublicURL != "" {
@@ -132,11 +133,9 @@ func openAssist(timeout time.Duration) (*identity.Assist, error) {
 	if a.AgentServer != "" && !serverPattern.MatchString(a.AgentServer) {
 		return nil, errors.New("AGENT_SERVER 应为 域名或地址:端口")
 	}
-	if a.GatewayAddr != "" {
-		if !serverPattern.MatchString(a.GatewayAddr) || a.GatewayID == "" {
-			return nil, errors.New("LOCAL_GATEWAY_ADDR 应为 内网地址:端口，并同时设置 LOCAL_GATEWAY_ID")
-		}
-		if a.Registry, err = assist.OpenRegistry(c.String("ENROLLED_REGISTRY_FILE", "")); err != nil {
+	// 登记表始终打开：停用一键安装后，撤销设备时仍要从中删除密钥。
+	if path := c.Optional("ENROLLED_REGISTRY_FILE"); path != "" && a.GatewayID != "" {
+		if a.Registry, err = assist.OpenRegistry(path); err != nil {
 			return nil, fmt.Errorf("网关登记表不可写: %w", err)
 		}
 	}

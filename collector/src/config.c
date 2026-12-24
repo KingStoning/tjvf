@@ -51,7 +51,7 @@ static int parse_uint(const char *s, unsigned lo, unsigned hi, unsigned *out)
     return 0;
 }
 
-/* 只接受内网地址：采集协议有签名但不加密，不允许跨公网传输。 */
+/* 采集协议有签名但不加密。内网以外的地址须由管理员用 allow_public 明确允许。 */
 static int private_v4(uint32_t a)
 {
     return a >> 24 == 10 || a >> 20 == 0xac1 || a >> 16 == 0xc0a8 || a >> 24 == 127 || a >> 16 == 0xa9fe;
@@ -63,6 +63,20 @@ static int private_v6(const unsigned char *b)
     return (b[0] & 0xfe) == 0xfc || memcmp(b, loopback, 16) == 0;
 }
 
+static int is_domain(const char *s)
+{
+    size_t n = strlen(s), i;
+
+    if (n < 4 || n >= sizeof ((struct config *)0)->gateway_host || !strchr(s, '.') || s[n - 1] == '.')
+        return 0;
+    for (i = 0; i < n; i++)
+        if (!is_id_char(s[i], i == 0 || s[i - 1] == '.') || s[i] == '_')
+            return 0;
+    /* 末段须含字母，避免把写错的 IP 当作域名。 */
+    s = strrchr(s, '.') + 1;
+    return strspn(s, "0123456789") != strlen(s);
+}
+
 static const char *parse_gateway(struct config *c, char *v)
 {
     struct sockaddr_in *in4 = (struct sockaddr_in *)&c->gateway;
@@ -71,6 +85,8 @@ static const char *parse_gateway(struct config *c, char *v)
     char *host = v, *colon;
 
     memset(&c->gateway, 0, sizeof c->gateway);
+    c->gateway_len = 0;
+    c->gateway_host[0] = 0;
     if (*v == '[') {
         char *close = strchr(v, ']');
         if (!close || (close[1] && close[1] != ':'))
@@ -87,9 +103,8 @@ static const char *parse_gateway(struct config *c, char *v)
     }
     if (colon && parse_uint(colon + 1, 1, 65535, &port))
         return "gateway 端口无效";
+    c->gateway_port = port;
     if (inet_pton(AF_INET, host, &in4->sin_addr) == 1) {
-        if (!private_v4(ntohl(in4->sin_addr.s_addr)))
-            return "gateway 必须是内网地址";
         in4->sin_family = AF_INET;
         in4->sin_port = htons((uint16_t)port);
         c->gateway_len = sizeof *in4;
@@ -97,14 +112,25 @@ static const char *parse_gateway(struct config *c, char *v)
     }
     memset(&c->gateway, 0, sizeof c->gateway);
     if (inet_pton(AF_INET6, host, &in6->sin6_addr) == 1) {
-        if (!private_v6(in6->sin6_addr.s6_addr))
-            return "gateway 必须是内网地址";
         in6->sin6_family = AF_INET6;
         in6->sin6_port = htons((uint16_t)port);
         c->gateway_len = sizeof *in6;
         return NULL;
     }
-    return "gateway 必须是 IP 地址，不支持域名";
+    memset(&c->gateway, 0, sizeof c->gateway);
+    if (*v == '[' || !is_domain(host))
+        return "gateway 应为 IP 地址或域名";
+    strcpy(c->gateway_host, host);
+    return NULL;
+}
+
+static int is_private(const struct config *c)
+{
+    if (c->gateway_host[0])
+        return 0;
+    if (c->gateway.ss_family == AF_INET)
+        return private_v4(ntohl(((const struct sockaddr_in *)&c->gateway)->sin_addr.s_addr));
+    return private_v6(((const struct sockaddr_in6 *)&c->gateway)->sin6_addr.s6_addr);
 }
 
 static const char *set(struct config *c, const char *k, char *v)
@@ -129,6 +155,15 @@ static const char *set(struct config *c, const char *k, char *v)
         }
     } else if (!strcmp(k, "gateway")) {
         return parse_gateway(c, v);
+    } else if (!strcmp(k, "dns")) {
+        unsigned char any[16];
+        if (n >= sizeof c->dns || (n && inet_pton(AF_INET, v, any) != 1 && inet_pton(AF_INET6, v, any) != 1))
+            return "dns 应为 IP 地址";
+        memcpy(c->dns, v, n + 1);
+    } else if (!strcmp(k, "allow_public")) {
+        if (strcmp(v, "yes") && strcmp(v, "no"))
+            return "allow_public 应为 yes 或 no";
+        c->allow_public = v[0] == 'y';
     } else if (!strcmp(k, "interval")) {
         if (parse_uint(v, 10, 3600, &c->interval))
             return "interval 应为 10 到 3600";
@@ -209,8 +244,10 @@ int config_parse(struct config *c, char *text, char *err, size_t errlen)
         return fail(err, errlen, "缺少 device_id");
     if (equal_ct(c->key, no_key, sizeof c->key))
         return fail(err, errlen, "缺少 key");
-    if (!c->gateway_len)
+    if (!c->gateway_len && !c->gateway_host[0])
         return fail(err, errlen, "缺少 gateway");
+    if (!c->allow_public && !is_private(c))
+        return fail(err, errlen, "gateway 不是内网地址。上报内容有签名但不加密，确认可经公网传输后设置 allow_public=yes");
     return 0;
 }
 

@@ -12,11 +12,12 @@ done
 ifconfig lo up
 ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up
 route add default gw 10.0.2.2
-dd if=/dev/zero of=/tmp/data.img bs=1024 count=8192 2>/dev/null
-mke2fs -F /tmp/data.img >/dev/null 2>&1
-mount -t ext2 -o loop /tmp/data.img /data
+mount -t ext2 -o loop /data.img /data
 
 launch() { litemon-collector -c /etc/litemon.conf 2>/tmp/log & PID=$!; }
+
+# 由启停脚本启动时，按程序文件查找进程。
+find_pid() { for p in /proc/[0-9]*; do case "$(ls -l $p/exe 2>/dev/null)" in */litemon-collector) echo ${p#/proc/} ;; esac; done; }
 
 # 旧内核的 VmRSS 按批次同步，会偏低，改用 smaps 逐段求和。
 usage() {
@@ -28,7 +29,7 @@ usage() {
         "files=$(ls -l /proc/$PID/fd | awk '/->/{printf "%s,", $NF}')"
 }
 
-echo "@@ ready kernel=$(uname -r) busybox=$(busybox | head -1 | cut -d' ' -f2)"
+echo "@@ ready kernel=$(uname -r) busybox=$(busybox | head -1 | cut -d' ' -f2) machine=$(uname -m) mem_kb=$(sed -n 's/^MemTotal: *\([0-9]*\).*/\1/p' /proc/meminfo)"
 . /scenario.sh
 sed 's/^/@@ log /' /tmp/log
 echo "@@ end"

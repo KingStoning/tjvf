@@ -2,7 +2,7 @@
 mount -o remount,ro /data
 /etc/init.d/litemon-collector start
 sleep 25
-PID=$(cat /var/run/litemon-collector.pid)
+PID=$(find_pid)
 usage readonly
 /etc/init.d/litemon-collector stop
 sleep 1

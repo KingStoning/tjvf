@@ -25,6 +25,7 @@ import (
 var protocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
 const (
+	version        = "1.1.0"
 	maxMCPBody     = 64 << 10
 	maxEdits       = 100
 	historySamples = 48
@@ -90,7 +91,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 			version = in.Version
 		}
 		reply("result", obj{"protocolVersion": version, "capabilities": obj{"tools": obj{}},
-			"serverInfo": obj{"name": "litemon", "title": s.Site.Name, "version": "1.0.0"}, "instructions": mcpInstructions})
+			"serverInfo": obj{"name": "litemon", "title": s.Site.Name, "version": version}, "instructions": mcpInstructions})
 	case "ping":
 		reply("result", obj{})
 	case "tools/list":
@@ -208,7 +209,8 @@ var mcpTools = []mcpTool{
 		name: "create_install_command", title: "生成安装命令", scope: assist.ScopeInstall, writes: true,
 		description: "生成一条带一次性安装码的命令，在目标机器上以 root 执行后，设备自动使用指定的名称并进入指定分组，无需再审核。" +
 			"kind=agent 用于 VPS 和较新的 Linux（Debian、Ubuntu、RHEL 系），直接在目标机器上执行。" +
-			"kind=collector 用于旧固件，命令在能访问面板的电脑上执行，生成离线安装包，再复制到设备运行其中的 install-on-device.sh。" +
+			"kind=collector 用于旧固件，命令在能访问面板的电脑上执行，生成离线安装包 litemon-pack，再复制到设备的 /tmp。" +
+			"在设备上先运行 sh install-on-device.sh --check，把结果给用户确认，再运行 sh install-on-device.sh --i-can-recover 安装并接入开机启动。" +
 			"磁盘已满或没有恢复手段的旧设备不要安装。命令包含凭据，不要写入公开位置。",
 		schema: schema([]string{"kind", "group"}, obj{
 			"kind":      enum("安装类型", onboard.KindAgent, onboard.KindCollector),

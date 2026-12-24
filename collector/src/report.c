@@ -12,6 +12,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "dns.h"
 #include "sha256.h"
 
 #define TIMEOUT_MS 15000
@@ -160,20 +161,55 @@ static int wait_for(int fd, short events, uint64_t deadline)
     }
 }
 
+int gateway_resolve(struct config *c)
+{
+    struct sockaddr_in *in4 = (struct sockaddr_in *)&c->gateway;
+
+    if (c->gateway_len)
+        return 0;
+    memset(&c->gateway, 0, sizeof c->gateway);
+    if (dns_resolve(c->gateway_host, c->dns, &in4->sin_addr))
+        return -1;
+    in4->sin_family = AF_INET;
+    in4->sin_port = htons((uint16_t)c->gateway_port);
+    c->gateway_len = sizeof *in4;
+    return 0;
+}
+
+static int dial(const struct config *c, uint64_t deadline)
+{
+    int fd = socket(c->gateway.ss_family, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0), err = 0;
+    socklen_t errlen = sizeof err;
+
+    if (fd < 0)
+        return -1;
+    if ((connect(fd, (const struct sockaddr *)&c->gateway, c->gateway_len) && errno != EINPROGRESS) ||
+        wait_for(fd, POLLOUT, deadline) || getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &errlen) || err) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+int gateway_probe(const struct config *c)
+{
+    int fd = dial(c, mono_ms() + TIMEOUT_MS);
+
+    if (fd < 0)
+        return -1;
+    close(fd);
+    return 0;
+}
+
 /* 建立连接、发送请求并读取应答，全程共用一个截止时间。返回应答长度，失败返回 -1。 */
 static int exchange(const struct config *c, const char *req, size_t len, char *reply, size_t size)
 {
     uint64_t deadline = mono_ms() + TIMEOUT_MS;
-    int fd = socket(c->gateway.ss_family, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0), err = 0, rc = -1;
-    socklen_t errlen = sizeof err;
+    int fd = dial(c, deadline), rc = -1;
     size_t done = 0;
 
     if (fd < 0)
         return -1;
-    if (connect(fd, (const struct sockaddr *)&c->gateway, c->gateway_len) && errno != EINPROGRESS)
-        goto out;
-    if (wait_for(fd, POLLOUT, deadline) || getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &errlen) || err)
-        goto out;
     while (done < len) {
         ssize_t n = send(fd, req + done, len - done, MSG_NOSIGNAL);
         if (n > 0)

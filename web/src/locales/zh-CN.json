@@ -334,6 +334,7 @@
 			"createInstall": "生成安装命令",
 			"createInstallHint": "命令内含一次性安装码，到期或用完后失效。",
 			"noInstalls": "还没有安装命令",
+			"collectorIssue": "旧固件暂时不能一键安装：{{reason}}",
 			"notConfigured": "尚未配置上报地址，请先在部署配置中填写 AGENT_SERVER 或 LOCAL_GATEWAY_ADDR。",
 			"name": "名称",
 			"keyNameHint": "会作为操作者写入审计，例如 运维助手。",

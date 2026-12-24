@@ -1,0 +1,20 @@
+#!/bin/busybox sh
+# 加载磁盘驱动，挂载固件的根分区，再交给固件自己的 init。
+/bin/busybox mkdir -p /proc /sys /dev /root
+/bin/busybox mount -t proc proc /proc
+/bin/busybox --install -s /bin
+export PATH=/bin
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+for m in mii smc91x crc-t10dif scsi_mod scsi_transport_spi sd_mod sym53c8xx mbcache crc16 jbd2 ext2 ext4; do
+    [ -f /lib/$m.ko ] && insmod /lib/$m.ko 2>/dev/null
+done
+# 官方 BusyBox 1.18.4 ARM 程序的 until A || B 在 A 成立时不会退出，因此不用这种写法。
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    [ -b /dev/sda ] && break
+    sleep 1
+done
+mount -t ext2 -o "$(sed -n 's/.*test\.root=\([a-z]*\).*/\1/p' /proc/cmdline)" /dev/sda /root || echo "@@ 根分区挂载失败"
+mount -o move /dev /root/dev
+umount /sys /proc
+exec switch_root /root /sbin/init

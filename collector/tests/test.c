@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include "config.h"
+#include "dns.h"
 #include "report.h"
 #include "sample.h"
 #include "sha256.h"
@@ -278,6 +279,9 @@ static void test_config(void)
         BASE "interface=abcdefghijklmnopq\n", BASE "uid=0\n", BASE "disk_interval=1\n", BASE "device_id=a b\n", BASE "device_id=-a\n",
         BASE "key=00\n", BASE "gateway=192.168.1.1:0\n", BASE "gateway=gateway.example\n",
         BASE "gateway=203.0.113.10\n", BASE "gateway=172.32.0.1\n", BASE "gateway=[2001:db8::1]:8460\n", BASE "gateway=0.0.0.0\n",
+        BASE "gateway=gateway.example\nallow_public=no\n", BASE "allow_public=1\n", BASE "dns=dns.example.com\n", BASE "allow_public=yes\ngateway=203.0.113.300\n",
+        BASE "allow_public=yes\ngateway=nodots\n", BASE "allow_public=yes\ngateway=a..example.com\n", BASE "allow_public=yes\ngateway=a_b.example.com\n",
+        BASE "allow_public=yes\ngateway=x.example.com:0\n", BASE "allow_public=yes\ngateway=[x.example.com]\n", BASE "allow_public=yes\ngateway=x.example.com/a\n",
         "device_id=old-01\nkey=0000000000000000000000000000000000000000000000000000000000000000\ngateway=10.0.0.1\n",
     };
     struct config c;
@@ -290,12 +294,77 @@ static void test_config(void)
     CHECK(!parse(&c, BASE "gateway=[fd00::1]:9000\n") && c.gateway.ss_family == AF_INET6);
     CHECK(((struct sockaddr_in6 *)&c.gateway)->sin6_port == htons(9000));
     CHECK(!parse(&c, BASE "gateway=fd00::2\n") && !parse(&c, BASE "gateway=172.31.255.1\n") && !parse(&c, BASE "disk_mount=/\n"));
+    /* 公网地址与域名须明确允许，两行的先后顺序不限。 */
+    CHECK(!parse(&c, BASE "gateway=monitor.example.com:9460\nallow_public=yes\n"));
+    CHECK(!strcmp(c.gateway_host, "monitor.example.com") && c.gateway_port == 9460 && !c.gateway_len);
+    CHECK(!parse(&c, BASE "allow_public=yes\ngateway=203.0.113.10\n") && c.gateway_len && !c.gateway_host[0]);
+    CHECK(!gateway_resolve(&c) && ((struct sockaddr_in *)&c.gateway)->sin_port == htons(8460));
+    CHECK(!parse(&c, BASE "allow_public=yes\ngateway=x.example.com\ngateway=10.0.0.1\n") && !c.gateway_host[0]);
     for (i = 0; i < sizeof bad / sizeof *bad; i++) {
         checks++;
         if (!parse(&c, bad[i])) {
             failures++;
             fprintf(stderr, "错误配置被接受：%s\n", bad[i]);
         }
+    }
+}
+
+static void test_dns(void)
+{
+    static const char text[] = "# nameserver 1.1.1.1\nsearch lan\n nameserver\t10.0.0.53 # 主\nnameserver bad\nnameservers 9.9.9.9\nnameserver fd00::53\r\n";
+    static const unsigned char cname[] = {0xc0, 12, 0, 5, 0, 1, 0, 0, 0, 9, 0, 4, 1, 'b', 0xc0, 14};
+    static const unsigned char a[] = {0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 203, 0, 113, 7};
+    unsigned char q[DNS_QUERY_MAX], r[512], copy[512];
+    struct sockaddr_storage to;
+    socklen_t to_len;
+    struct in_addr addr;
+    char longest[160];
+    int n = dns_encode("Mon.example.com", 0x1234, q);
+    size_t len, i;
+    unsigned round;
+
+    CHECK(n == 33 && !memcmp(q, "\x12\x34\1\0\0\1", 6) && !memcmp(q + 12, "\3Mon\7example\3com\0\0\1\0\1", 21));
+    CHECK(dns_encode("", 1, r) == -1 && dns_encode("a..b", 1, r) == -1 && dns_encode("a.", 1, r) == -1);
+    memset(longest, 'a', sizeof longest);
+    longest[63] = longest[127] = '.', longest[159] = 0;
+    CHECK(dns_encode(longest, 1, r) == -1);
+    longest[127] = 0;
+    CHECK(dns_encode(longest, 1, r) == 12 + 128 + 1 + 4);
+    longest[63] = 'a';
+    CHECK(dns_encode(longest, 1, r) == -1);
+
+    CHECK(!dns_server(text, 0, &to, &to_len) && ((struct sockaddr_in *)&to)->sin_addr.s_addr == htonl(0x0a000035));
+    CHECK(!dns_server(text, 1, &to, &to_len) && to.ss_family == AF_INET6 && ((struct sockaddr_in6 *)&to)->sin6_port == htons(53));
+    CHECK(dns_server(text, 2, &to, &to_len) == -1 && dns_server("", 0, &to, &to_len) == -1);
+
+    /* 应答：别名在前，地址在后。 */
+    len = (size_t)n;
+    memcpy(r, q, len);
+    r[2] = 0x81, r[3] = 0x80, r[7] = 2, r[13] = 'm';
+    memcpy(r + len, cname, sizeof cname), len += sizeof cname;
+    memcpy(r + len, a, sizeof a), len += sizeof a;
+    CHECK(!dns_parse(r, len, q, (size_t)n, &addr) && addr.s_addr == htonl(0xcb007107));
+    for (i = 0; i < len; i++) /* 任何截断都不能得到地址 */
+        CHECK(dns_parse(r, i, q, (size_t)n, &addr) == -1);
+    r[1] ^= 1;
+    CHECK(dns_parse(r, len, q, (size_t)n, &addr) == -1); /* 编号不符 */
+    r[1] ^= 1, r[3] = 0x83;
+    CHECK(dns_parse(r, len, q, (size_t)n, &addr) == -1); /* 域名不存在 */
+    r[3] = 0x80, r[15] = 'x';
+    CHECK(dns_parse(r, len, q, (size_t)n, &addr) == -1); /* 问题不符 */
+    r[15] = 'n';
+    CHECK(!dns_parse(r, len, q, (size_t)n, &addr));
+    /* 随机改动不得越界，由地址检查器发现问题。 */
+    srand(1);
+    for (round = 0; round < 200000; round++) {
+        size_t cut = (size_t)rand() % (len + 1);
+        unsigned char *exact = malloc(cut ? cut : 1);
+        memcpy(copy, r, len);
+        for (i = 0; i < 4; i++)
+            copy[(size_t)rand() % len] = (unsigned char)rand();
+        memcpy(exact, copy, cut);
+        dns_parse(exact, cut, q, (size_t)n, &addr);
+        free(exact);
     }
 }
 
@@ -372,6 +441,7 @@ int main(void)
     test_network();
     test_disk();
     test_config();
+    test_dns();
     test_report();
     test_reply();
     snprintf(cmd, sizeof cmd, "rm -rf %s", dir);

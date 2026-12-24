@@ -7,8 +7,14 @@ device_id=legacy-001
 # 64 位十六进制密钥
 key=请替换为本机密钥
 
-# 授权网关的内网地址，不支持域名，也不接受公网地址
+# 采集网关的地址。内网 IP 可直接使用；域名或公网 IP 还须设置 allow_public=yes
 gateway=192.168.1.10:8460
+
+# 上报内容有签名，不能伪造，但不加密。确认可以经公网传输时改为 yes
+allow_public=no
+
+# 网关为域名时使用的 DNS 服务器，留空时使用设备的 /etc/resolv.conf
+dns=
 
 # 采样与上报间隔（秒）
 interval=60

@@ -137,6 +137,7 @@ services:
       AGENT_SERVER: ${AGENT_SERVER:-}
       LOCAL_GATEWAY_ID: ${GATEWAY_ID:-gw-01}
       LOCAL_GATEWAY_ADDR: ${LOCAL_GATEWAY_ADDR:-}
+      LOCAL_GATEWAY_PUBLIC: ${LOCAL_GATEWAY_PUBLIC:-no}
       ENROLLED_REGISTRY_FILE: /var/lib/enrolled/registry.json
     secrets: [session_key]
     volumes:
@@ -183,9 +184,6 @@ services:
     image: litemon/edge:${LITEMON_VERSION}
     build: { context: .., dockerfile: deploy/edge/Dockerfile }
     secrets: [tls_cert, tls_key]
-    volumes:
-      # 旧机采集器的发布产物，供一键安装下载。
-      - ./collector:/usr/share/nginx/collector:ro
     tmpfs: ["/tmp:size=32m,mode=1777"]
     depends_on:
       adapter: { condition: service_healthy }
@@ -236,7 +234,7 @@ services:
       start_period: 5m
       start_interval: 5s
 
-  # 旧机采集网关。通常部署在设备所在的隔离网段，见 docs/collector.md。
+  # 旧机采集网关。在 .env 设置 COMPOSE_PROFILES=gateway 启用，见 docs/collector.md。
   gateway:
     <<: *service
     profiles: [gateway]

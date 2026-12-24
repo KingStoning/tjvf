@@ -20,6 +20,12 @@ int report_encode(const struct config *c, const struct record *r, uint64_t now_m
 
 /* 发送一次。offset 是本机时钟与网关时钟的差，只保存在内存，不修改系统时间。
  * status 是网关的状态码，没有收到可识别的应答时为 0。 */
+/* 解析域名，IP 地址直接返回成功。失败返回 -1。 */
+int gateway_resolve(struct config *c);
+
+/* 只建立一次连接，不发送数据。成功返回 0。 */
+int gateway_probe(const struct config *c);
+
 enum send_result report_send(const struct config *c, const struct record *r, uint64_t now_ms, int64_t *offset, int *status);
 
 /* 解析并校验应答，成功返回 HTTP 状态码，签名无效返回 -1。 */

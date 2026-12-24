@@ -201,6 +201,8 @@ export type AssistOverview =
 			/** 是否已配置对应的一键安装方式。 */
 			agent: boolean;
 			collector: boolean;
+			/** 已填写旧设备网关地址但不能使用时的原因，否则为空。 */
+			collectorIssue: string;
 			architectures: string[];
 			mcpUrl: string;
 	  };

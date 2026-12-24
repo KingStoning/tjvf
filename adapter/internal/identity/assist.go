@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -32,17 +33,19 @@ type Assist struct {
 	Store *assist.Store
 	// Token 返回接入助手账号的 Zabbix 令牌。
 	Token func() (string, error)
-	// Registry 是本机采集网关的登记表，为空时不能一键安装旧机采集器。
+	// Registry 是本机采集网关的登记表。
 	Registry *assist.Registry
 
 	PublicURL   string // 用户访问面板的地址，留空时取请求的域名
 	AgentServer string // Agent 上报地址，如 monitor.example.com:10051
 	GatewayID   string
-	GatewayAddr string // 设备访问本机采集网关的内网地址
-	AdapterURL  string
-	HTTP        *http.Client
-	KeyLimit    *ratelimit.Limiter
-	EnrollLimit *ratelimit.Limiter
+	GatewayAddr string // 旧设备访问本机采集网关的地址，留空时不能一键安装旧机采集器
+	// GatewayPublic 表示管理员确认旧设备可以经公网上报。内容有签名，但不加密。
+	GatewayPublic bool
+	AdapterURL    string
+	HTTP          *http.Client
+	KeyLimit      *ratelimit.Limiter
+	EnrollLimit   *ratelimit.Limiter
 }
 
 const (
@@ -54,10 +57,31 @@ const (
 var (
 	mountPattern     = regexp.MustCompile(`^(/[A-Za-z0-9._/-]{0,127})?$`)
 	interfacePattern = regexp.MustCompile(`^[A-Za-z0-9._:@-]{0,15}$`)
+	gatewayPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,126}:[0-9]{1,5}$`)
 	hostnameJunk     = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 	// Architectures 是旧机采集器提供的架构。
 	Architectures = []string{"armv5te-soft", "armv7a-hard", "aarch64", "x86_64"}
 )
+
+// collectorIssue 说明不能一键安装旧机采集器的原因，可以安装时返回空。
+func (a *Assist) collectorIssue() string {
+	host, _, _ := strings.Cut(a.GatewayAddr, ":")
+	switch {
+	case a.GatewayAddr == "" || a.Registry == nil:
+		return "尚未配置 LOCAL_GATEWAY_ADDR，无法一键安装旧机采集器"
+	case !gatewayPattern.MatchString(a.GatewayAddr) || !strings.Contains(host, "."):
+		return "LOCAL_GATEWAY_ADDR 应为 IP:端口 或 域名:端口，不带 http://"
+	case !a.GatewayPublic && !a.gatewayPrivate():
+		return "LOCAL_GATEWAY_ADDR 是域名或公网地址。旧设备上报的内容有签名但不加密，确认可以经公网传输后设置 LOCAL_GATEWAY_PUBLIC=yes"
+	}
+	return ""
+}
+
+// gatewayPrivate 判断网关是否为内网 IP。域名可能指向公网，一律视为公网。范围与采集器一致。
+func (a *Assist) gatewayPrivate() bool {
+	ap, err := netip.ParseAddrPort(a.GatewayAddr)
+	return err == nil && (ap.Addr().IsPrivate() || ap.Addr().IsLoopback() || ap.Addr().IsLinkLocalUnicast())
+}
 
 func (s *Server) assistRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/assist", s.read(s.admin(s.assistOverview)))
@@ -149,9 +173,14 @@ func (s *Server) assistOverview(w http.ResponseWriter, r *http.Request, c caller
 		return
 	}
 	keys, installs := s.Assist.Store.List()
+	issue := s.Assist.collectorIssue()
+	collector := issue == ""
+	if s.Assist.GatewayAddr == "" {
+		issue = "" // 没有打算接入旧固件，不需要提示
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"enabled": true, "keys": keys, "installs": installs, "groups": c.principal.Groups,
-		"agent": s.Assist.AgentServer != "", "collector": s.Assist.Registry != nil, "architectures": Architectures,
+		"agent": s.Assist.AgentServer != "", "collector": collector, "collectorIssue": issue, "architectures": Architectures,
 		"mcpUrl": s.publicURL(r) + "/mcp",
 	})
 }
@@ -264,8 +293,8 @@ func (s *Server) newInstall(r *http.Request, c caller, in installRequest) (*inst
 		return nil, bad("安装类型应为 agent 或 collector")
 	case in.Kind == onboard.KindAgent && s.Assist.AgentServer == "":
 		return nil, bad("尚未配置 AGENT_SERVER，无法一键安装 Agent")
-	case in.Kind == onboard.KindCollector && s.Assist.Registry == nil:
-		return nil, bad("尚未配置本机采集网关，无法一键安装旧机采集器")
+	case in.Kind == onboard.KindCollector && s.Assist.collectorIssue() != "":
+		return nil, bad(s.Assist.collectorIssue())
 	case in.Kind == onboard.KindCollector && !slices.Contains(Architectures, in.Arch):
 		return nil, bad("旧机采集器需要指定架构：" + strings.Join(Architectures, "、"))
 	case i < 0:
@@ -435,6 +464,9 @@ func (s *Server) credentials(code assist.Install, use assist.Use, key string) st
 		rows = append(rows, [2]string{"server", s.Assist.AgentServer}, [2]string{"psk_identity", onboard.PSKIdentity(use.NodeID)})
 	} else {
 		rows = append(rows, [2]string{"gateway", s.Assist.GatewayAddr})
+		if !s.Assist.gatewayPrivate() {
+			rows = append(rows, [2]string{"allow_public", "yes"})
+		}
 	}
 	var out strings.Builder
 	for _, row := range rows {

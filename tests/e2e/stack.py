@@ -11,6 +11,7 @@ import socket
 import ssl
 import struct
 import subprocess
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -32,6 +33,24 @@ def secret(name):
 def compose(*args, **kw):
     kw.setdefault("check", True)
     return subprocess.run(["docker", "compose", *args], cwd=DEPLOY, capture_output=True, **kw)
+
+
+def fake_dns(address, name, answer):
+    """在 address:53 提供测试用的域名解析：name 指向 answer，其他名称答复不存在。需要 root。"""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind((address, 53))
+    question = b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\0\0\x01\0\x01"
+
+    def serve():
+        while True:
+            query, peer = sock.recvfrom(512)
+            if query[12:].lower() == question:
+                record = b"\xc0\x0c\0\x01\0\x01\0\0\0\x3c\0\x04" + socket.inet_aton(answer)
+                sock.sendto(query[:2] + b"\x81\x80\0\x01\0\x01\0\0\0\0" + query[12:] + record, peer)
+            else:
+                sock.sendto(query[:2] + b"\x81\x83\0\x01\0\0\0\0\0\0" + query[12:], peer)
+
+    threading.Thread(target=serve, daemon=True).start()
 
 
 class Client:

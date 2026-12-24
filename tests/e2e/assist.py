@@ -3,7 +3,9 @@
 
 用 AI 接入密钥经 MCP 生成安装命令，在带 systemd 的容器中真实执行，确认设备自动命名、入组并开始上报。
 用法：python3 tests/e2e/assist.py --image 带有 systemd 与 curl 的镜像 [--docker-arg ...]
-前提：deploy/.env 已设置 PUBLIC_URL、AGENT_SERVER=zabbix-server:10051 与 LOCAL_GATEWAY_ADDR。
+前提：deploy/.env 已设置 PUBLIC_URL、AGENT_SERVER=zabbix-server:10051，并启用采集网关：
+  GATEWAY_BIND 为 litemon_collect 网桥的地址，LOCAL_GATEWAY_ADDR 为任意测试域名:8460，LOCAL_GATEWAY_PUBLIC=yes。
+  测试在网桥地址上提供该域名的解析，设备经域名访问网关，与旧设备经公网上报的方式相同。
 """
 import argparse
 import http.client
@@ -13,7 +15,7 @@ import subprocess
 import time
 import urllib.parse
 
-from stack import DEPLOY, ENV, PANEL, TLS, Report, admin, compose, secret, wait
+from stack import DEPLOY, ENV, PANEL, TLS, Report, admin, compose, fake_dns, wait
 
 p = argparse.ArgumentParser()
 p.add_argument("--image", required=True)
@@ -105,15 +107,28 @@ try:
         pack = ai.tool("create_install_command", kind="collector", group="旧固件", name=f"旧机 {run}", arch="x86_64", mount="/")
         done = docker("exec", "-w", "/tmp", box, "sh", "-c", pack["command"].replace("curl -fsSL", "export CURL_CA_BUNDLE=/root/panel-ca.pem; curl -fsSL", 1), check=False)
         r.check("生成旧固件离线安装包", done.returncode == 0, (done.stdout + done.stderr).strip().split("\n")[0])
-        check = docker("exec", "-w", "/tmp/litemon-pack", box, "sh", "install-on-device.sh", "--check", check=False)
-        r.check("设备端检查不写入内容", check.returncode == 0 and docker("exec", box, "test", "-e", "/etc/litemon.conf", check=False).returncode != 0, check.stderr.strip()[-200:])
-        refuse = docker("exec", "-w", "/tmp/litemon-pack", box, "sh", "install-on-device.sh", check=False)
+        conf = docker("exec", box, "cat", "/tmp/litemon-pack/litemon.conf").stdout
+        domain = ENV["LOCAL_GATEWAY_ADDR"].split(":")[0]
+        r.check("离线包写入域名与公网许可", f"gateway={ENV['LOCAL_GATEWAY_ADDR']}\n" in conf and "allow_public=yes\n" in conf)
+        fake_dns(ENV["GATEWAY_BIND"], domain, ENV["GATEWAY_BIND"])
+        docker("exec", box, "sh", "-c", f"echo dns={ENV['GATEWAY_BIND']} >> /tmp/litemon-pack/litemon.conf")
+        # 自启动在 collector/tests/qemu 的仿真固件中验证，容器不是固件环境。
+        device_install = lambda *opts: docker("exec", "-w", "/tmp/litemon-pack", box, "sh", "install-on-device.sh", "--no-autostart", *opts, check=False)
+        check = device_install("--check")
+        r.check("设备端检查不写入内容，并确认可以连接网关",
+                check.returncode == 0 and "可以连接网关" in check.stderr and docker("exec", box, "test", "-e", "/etc/litemon.conf", check=False).returncode != 0,
+                check.stderr.strip()[-200:])
+        refuse = device_install()
         r.check("未确认恢复手段时拒绝安装", refuse.returncode != 0 and "恢复" in refuse.stderr)
-        done = docker("exec", "-w", "/tmp/litemon-pack", box, "sh", "install-on-device.sh", "--i-can-recover", check=False)
+        plain = docker("exec", "-w", "/tmp/litemon-pack", box, "sh", "install-on-device.sh", "--check", check=False)
+        r.check("无法识别开机方式时说明原因", plain.returncode != 0 and "--hook" in plain.stderr, plain.stderr.strip()[-120:])
+        done = device_install("--i-can-recover")
         r.check("设备端安装并启动", done.returncode == 0, (done.stdout + done.stderr).strip().split("\n")[-2:])
         old = lambda: next((d for d in ai.tool("list_devices", query=f"旧机 {run}")["devices"]), {})
         ok, took = wait(lambda: old().get("state") == "online", 180, 5)
-        r.check("旧固件设备经本机网关上报", ok, f"{took} 秒 {old()}")
+        r.check("旧固件设备经域名上报", ok, f"{took} 秒 {old()}")
+        gone = device_install("--uninstall")
+        r.check("设备端卸载", gone.returncode == 0 and docker("exec", box, "sh", "-c", "ls /etc/litemon* /usr/sbin/litemon*", check=False).stdout == "", gone.stderr.strip())
 
     edited = ai.tool("update_devices", devices=[{"deviceId": device["deviceId"], "name": f"东京入口 {run}", "group": "旧固件"}, {"deviceId": "gw-01", "name": "x"}])
     ok, _ = wait(lambda: mine().get("name") == f"东京入口 {run}" and any(d["group"] == "旧固件" and d["deviceId"] == device["deviceId"] for d in ai.tool("list_devices")["devices"]), 30)

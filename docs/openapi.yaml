@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: 轻量设备监控平台接口
-  version: 1.0.0
+  version: 1.1.0
   description: '浏览器只访问同源接口。时间为 UTC，RFC 3339 格式。/nodes 与 /alerts 也接受 AI 接入密钥。
 
     未在此列出的地址一律返回 404。'
@@ -1446,6 +1446,7 @@ components:
         - groups
         - agent
         - collector
+        - collectorIssue
         - architectures
         - mcpUrl
         properties:
@@ -1579,6 +1580,9 @@ components:
             type: boolean
           collector:
             type: boolean
+          collectorIssue:
+            type: string
+            description: 已填写旧设备网关地址但不能使用时的原因，否则为空
           architectures:
             type: array
             items:

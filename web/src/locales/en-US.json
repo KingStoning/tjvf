@@ -341,6 +341,7 @@
 			"createInstall": "Create install command",
 			"createInstallHint": "The command contains a one-time code that stops working once used up or expired.",
 			"noInstalls": "No install commands yet",
+			"collectorIssue": "Old firmware cannot be installed yet: {{reason}}",
 			"notConfigured": "No reporting address is configured. Set AGENT_SERVER or LOCAL_GATEWAY_ADDR in the deployment settings first.",
 			"name": "Name",
 			"keyNameHint": "Shown as the actor in the audit log, for example ops assistant.",

@@ -159,7 +159,7 @@ func Create(ctx context.Context, api API, token string, d Device) (*Credentials,
 	case KindCollector:
 		macro("{$GATEWAY.ADDR}", d.GatewayAddr)
 		creds.Registry, _ = json.Marshal(map[string]any{"id": d.ID, "key": key, "enabled": true})
-		creds.Config = fmt.Sprintf("device_id=%s\nkey=%s\ngateway=<网关内网地址>:8460\ninterval=%d\ndisk_mount=%s\ninterface=%s\n", d.ID, key, d.Interval, d.Mount, d.Interface)
+		creds.Config = fmt.Sprintf("device_id=%s\nkey=%s\ngateway=<网关地址>:8460\n# 网关为域名或公网 IP 时再加上一行：allow_public=yes（内容有签名、不加密）\ninterval=%d\ndisk_mount=%s\ninterface=%s\n", d.ID, key, d.Interval, d.Mount, d.Interface)
 	case KindAgent:
 		macro("{$DISK.MOUNT}", d.Mount)
 		macro("{$NET.IF}", d.Interface)

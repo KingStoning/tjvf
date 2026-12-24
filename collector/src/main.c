@@ -100,7 +100,7 @@ static void sample(struct sampler *s, struct record *r)
     }
 }
 
-static int self_test(const struct config *c)
+static int self_test(struct config *c)
 {
     struct sampler s = {.cfg = c};
     struct record r = {0};
@@ -113,6 +113,14 @@ static int self_test(const struct config *c)
     if (report_encode(c, &r, r.at_ms, out, sizeof out) < 0)
         return 1;
     puts(out);
+    fflush(stdout);
+    /* 网络问题只提示。安装时可能还没有接线，不影响采样结果。 */
+    if (gateway_resolve(c))
+        fprintf(stderr, "提醒：无法解析网关域名 %s，请检查设备的 DNS 设置\n", c->gateway_host);
+    else if (gateway_probe(c))
+        fputs("提醒：无法连接网关，请检查网络、端口与防火墙\n", stderr);
+    else
+        fputs("可以连接网关\n", stderr);
     return 0;
 }
 
@@ -120,6 +128,8 @@ static const char *describe(enum send_result rc, int status)
 {
     if (rc == SEND_OK)
         return "网关已接受上报";
+    if (status < 0)
+        return "无法解析网关域名，请检查 DNS 设置";
     if (status == 401)
         return "网关未识别本机，请核对设备编号与密钥";
     if (status == 403)
@@ -133,6 +143,17 @@ static const char *describe(enum send_result rc, int status)
     return "无法连接网关或应答不可信";
 }
 
+/* 脱离启动它的程序：不随终端退出，也不占用继承来的文件，以免妨碍关机时卸载分区。 */
+static void detach(void)
+{
+    int fd;
+
+    signal(SIGHUP, SIG_IGN);
+    setsid();
+    for (fd = 3; fd < 256; fd++)
+        close(fd);
+}
+
 /* 只在结果变化时输出一行，避免持续写日志。 */
 static void note(enum send_result rc, int status)
 {
@@ -144,7 +165,24 @@ static void note(enum send_result rc, int status)
     last = text;
 }
 
-static void run(const struct config *c)
+/* 上报一次。连接失败后重新解析域名，服务器更换地址时可自动跟随。 */
+static enum send_result deliver(struct config *c, const struct record *r, int64_t *offset, int *status)
+{
+    enum send_result rc;
+
+    if (gateway_resolve(c)) {
+        *status = -1;
+        return SEND_FAILED;
+    }
+    rc = report_send(c, r, mono_ms(), offset, status);
+    if (rc == SEND_RESYNC)
+        rc = report_send(c, r, mono_ms(), offset, status);
+    if (rc == SEND_FAILED && c->gateway_host[0])
+        c->gateway_len = 0;
+    return rc;
+}
+
+static void run(struct config *c)
 {
     struct sampler s = {.cfg = c};
     struct record r = {0};
@@ -181,9 +219,7 @@ static void run(const struct config *c)
         }
         if (now >= due && r.at_ms) {
             int status;
-            enum send_result rc = report_send(c, &r, mono_ms(), &offset, &status);
-            if (rc == SEND_RESYNC)
-                rc = report_send(c, &r, mono_ms(), &offset, &status);
+            enum send_result rc = deliver(c, &r, &offset, &status);
             note(rc, status);
             if (rc == SEND_OK) {
                 r.disk_due = 0;
@@ -220,7 +256,7 @@ int main(int argc, char **argv)
             return 0;
         default:
             fputs("用法: litemon-collector [-c 配置文件] [-t] [-V]\n"
-                  "  -t  采样 5 秒并输出结果，不连接网关\n", stderr);
+                  "  -t  采样 5 秒并输出结果，再检查能否连接网关，不上报数据\n", stderr);
             return opt == 'h' ? 0 : 2;
         }
     }
@@ -235,6 +271,7 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
     if (test)
         return self_test(&c);
+    detach();
     run(&c);
     return 0;
 }

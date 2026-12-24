@@ -5,8 +5,8 @@
 #   make release    交叉构建全部 ABI，需要 zig（见 docs/build.md）
 #   make audit      检查发布产物的体积、静态链接与禁用符号
 
-VERSION ?= 1.0.0
-SRC := src/config.c src/main.c src/report.c src/sample.c src/sha256.c
+VERSION ?= 1.1.0
+SRC := src/config.c src/dns.c src/main.c src/report.c src/sample.c src/sha256.c
 HDR := $(wildcard src/*.h)
 B := build
 

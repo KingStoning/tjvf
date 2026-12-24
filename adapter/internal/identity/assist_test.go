@@ -255,6 +255,54 @@ func TestInstallAgent(t *testing.T) {
 	}
 }
 
+// 旧设备经公网上报须由管理员明确允许。没有允许时说明原因，不影响面板的其他功能。
+func TestCollectorGatewayAddress(t *testing.T) {
+	e, a := setupAssist(t)
+	key := newKey(t, a, []string{"22"}, "install")
+	args := obj{"kind": "collector", "group": "旧固件", "arch": "armv5te-soft"}
+	for _, c := range []struct {
+		addr   string
+		public bool
+		issue  string // 空表示可以安装
+		allow  string
+	}{
+		{"192.168.1.10:8460", false, "", ""},
+		{"192.168.1.10:8460", true, "", ""},
+		{"gw.example.com:8460", false, "LOCAL_GATEWAY_PUBLIC=yes", ""},
+		{"203.0.113.10:8460", false, "LOCAL_GATEWAY_PUBLIC=yes", ""},
+		{"gw.example.com:8460", true, "", "yes"},
+		{"203.0.113.10:8460", true, "", "yes"},
+		{"https://gw.example.com:8460", true, "不带 http", ""},
+		{"gateway:8460", true, "域名:端口", ""},
+		{"gw.example.com", true, "域名:端口", ""},
+	} {
+		e.srv.Assist.GatewayAddr, e.srv.Assist.GatewayPublic = c.addr, c.public
+		_, view := a.do("GET", "/api/v1/admin/assist", nil)
+		if issue, _ := view["collectorIssue"].(string); view["collector"] != (c.issue == "") || !strings.Contains(issue, c.issue) || (issue == "") != (c.issue == "") {
+			t.Errorf("%+v: %v %q", c, view["collector"], issue)
+		}
+		out, msg := e.tool(key, "create_install_command", args)
+		if c.issue != "" {
+			if !strings.Contains(msg, c.issue) {
+				t.Errorf("%+v: %q", c, msg)
+			}
+			continue
+		}
+		if msg != "" {
+			t.Fatalf("%+v: %s", c, msg)
+		}
+		code, got := e.enroll(out["command"].(string), "", "pack")
+		if code != 200 || got["gateway"] != c.addr || got["allow_public"] != c.allow {
+			t.Errorf("%+v: %d %v", c, code, got)
+		}
+	}
+	// 没有打算接入旧固件时不提示。
+	e.srv.Assist.GatewayAddr = ""
+	if _, view := a.do("GET", "/api/v1/admin/assist", nil); view["collector"] != false || view["collectorIssue"] != "" {
+		t.Errorf("%v", view)
+	}
+}
+
 func TestInstallCollectorUpdatesGatewayRegistry(t *testing.T) {
 	e, a := setupAssist(t)
 	key := newKey(t, a, []string{"22"}, "install")

@@ -157,7 +157,7 @@ pack() {
 	[ ! -e "$packdir" ] || die "目录 $packdir 已存在。每台设备使用各自的目录，请换一个名称"
 	mkdir "$work/pack"
 	for f in "collector/$arch/litemon-collector" collector/SHA256SUMS install-on-device.sh litemon-collector.init; do
-		curl -fsS --max-time 60 -o "$work/pack/${f##*/}" "$server/$f" || die "面板没有提供 $f，请管理员按 docs/collector.md 放入采集器"
+		curl -fsS --max-time 60 -o "$work/pack/${f##*/}" "$server/$f" || die "面板没有提供 $f，请管理员重新构建入口镜像"
 	done
 	expected=$(awk -v f="$arch/litemon-collector" '{ sub(/^\.\//, "", $2); sub(/^\*/, "", $2) } $2 == f { print $1 }' "$work/pack/SHA256SUMS")
 	if command -v sha256sum >/dev/null 2>&1; then
@@ -177,6 +177,7 @@ disk_interval=300
 interface=$(field interface)
 uid=65534
 EOF
+	[ -z "$(field allow_public)" ] || echo "allow_public=yes" >>"$work/pack/litemon.conf"
 	chmod 755 "$work/pack/litemon-collector" "$work/pack/install-on-device.sh" "$work/pack/litemon-collector.init"
 	mv "$work/pack" "$packdir"
 	say "已生成安装包 $packdir：$(field name)（$(field node_id)），分组 $(field group)"

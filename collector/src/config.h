@@ -9,7 +9,11 @@ struct config {
     char device_id[65];
     unsigned char key[32];
     struct sockaddr_storage gateway;
-    socklen_t gateway_len;
+    socklen_t gateway_len;  /* 0 表示域名尚未解析 */
+    char gateway_host[128]; /* 网关为域名时使用，否则为空 */
+    unsigned gateway_port;
+    char dns[46];           /* 域名服务器，空表示使用 /etc/resolv.conf */
+    int allow_public;       /* 管理员确认数据可以经公网明文传输 */
     unsigned interval;      /* 秒 */
     unsigned disk_interval; /* 秒 */
     char disk_mount[129];   /* 空表示不采集 */

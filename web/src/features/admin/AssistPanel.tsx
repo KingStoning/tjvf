@@ -110,6 +110,16 @@ export function AssistPanel() {
 						</Button>
 					}
 				>
+					{data.collectorIssue && (
+						<p
+							role="alert"
+							className="mb-3 text-sm text-red-600 dark:text-red-500"
+						>
+							{t("admin.assist.collectorIssue", {
+								reason: data.collectorIssue,
+							})}
+						</p>
+					)}
 					<AdminSection
 						query={{ ...query, data, error: null }}
 						isEmpty={(value) => value.installs.length === 0}

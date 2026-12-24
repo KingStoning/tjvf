@@ -3,37 +3,63 @@
 旧固件（如 Linux 2.6.39、4.1.0，BusyBox 1.18、1.24）按以下顺序选择接入方式：
 
 1. 已有受保护的 SNMPv3 只读接口：由 Zabbix 轮询，不在设备上安装程序。
-2. 有恢复手段、磁盘未满：安装只读采集器，数据经同网段的采集网关上报。
+2. 有恢复手段、磁盘未满：安装只读采集器，数据经采集网关写入监控中心。
 3. 其他情况：只检查可达性，面板显示“可达”。
 
 **磁盘已满的设备禁止写入或自动清理。唯一的生产样机没有恢复手段时，不改动固件。**
 
 ## 采集器
 
-单个静态程序，约 50 至 58 KB，不依赖设备上的动态库。只读取 `/proc` 中的固定统计值和一个数据分区的容量，不含执行命令、监听端口、创建进程或写文件的功能，发布前由 `make audit` 检查。
+单个静态程序，55 至 63 KB，运行时占用约 80 KB 内存，不依赖设备上的动态库。只读取 `/proc` 中的固定统计值和一个数据分区的容量，不含执行命令、监听端口、创建进程或写文件的功能，构建镜像时由 `make audit` 检查。
 
 - 每 60 秒上报一次，只在内存中保留最新一条，不写闪存。
-- 失败时逐步退避到 5 分钟，并加入随机延迟。
+- 失败时逐步退避到 5 分钟，并加入随机延迟。网络恢复后立即重试。
 - 读取配置后切换为低权限用户运行。
+- 设备以编号和独立密钥识别，IP 变化不影响身份。
 
 ## 网关
 
-网关部署在设备所在的隔离网段，核对设备身份、时间和字段后写入监控中心。
+网关核对设备身份、时间和字段后写入监控中心。通常与面板同机运行，也可以放在设备所在的网段。
 
-- 每台设备使用独立密钥对记录签名（HMAC-SHA256），密钥与内容不能伪造或重放，但内容不加密。因此设备到网关的流量**只能在隔离网段内传输，不得跨公网**。
+- 每台设备使用独立密钥对记录签名（HMAC-SHA256），网关的应答同样有签名。内容不能伪造、篡改或重放。
 - 时钟偏差超过 90 秒的设备由网关协助校正时间戳，数据按网关收到的时间记录。
 - 同一编号出现在两台设备上时，拒绝后出现的一台。
-- 网关到监控中心使用 Zabbix trapper 协议，同样不加密。两者不在同一内网时，请经 VPN 连接。
+- 同时打开的连接数有上限（总计 512，每个来源 64），避免少数来源占满网关。
 
-与面板同机：在 `.env` 设置 `GATEWAYS=gw-01=一号网关`、`GATEWAY_ID=gw-01`、`GATEWAY_BIND=内网地址`，然后：
+### 内容不加密
 
-```bash
-sudo docker compose --profile gateway up -d --wait
+旧固件大多没有可用的 HTTPS，为了把体积与内存控制在最小，上报内容**有签名、不加密**。传输路径上的人可以看到设备编号、运行时间、CPU、内存、磁盘和流量的数值，但看不到密钥，也不能冒充设备或修改数据。
+
+默认只接受内网地址。确认可以经公网传输时，由管理员显式打开：
+
+| | 内网 | 公网 |
+| --- | --- | --- |
+| `LOCAL_GATEWAY_ADDR` | `192.168.1.10:8460` | `monitor.example.com:8460`，使用域名，服务器更换 IP 后设备会自动跟随 |
+| `LOCAL_GATEWAY_PUBLIC` | `no` | `yes` |
+| `GATEWAY_BIND` | 内网网卡的地址 | 公网所在网卡的地址，用 `ip -4 route get 1.1.1.1` 查看 `src` |
+| 防火墙 | 只放行设备网段 | 放行 TCP 8460。设备 IP 不固定时来源不设限，由签名核验身份 |
+
+域名若开启了 CDN 代理（例如 Cloudflare 的橙色云朵），设备无法连接 8460 端口。请为网关单独建立一个不经代理、直接指向服务器的域名，`AGENT_SERVER` 同理。
+
+网关到监控中心使用 Zabbix trapper 协议，同样不加密。两者不在同一内网时，请经 VPN 连接。
+
+### 启用
+
+在 `deploy/.env` 设置上表中的三项，再设置：
+
+```ini
+COMPOSE_PROFILES=gateway
+GATEWAYS=gw-01=一号网关
+GATEWAY_ID=gw-01
 ```
 
-独立部署时，在网关主机运行同一镜像，设置 `GATEWAY_ID`、`ZABBIX_ADDR`，把登记表挂载到 `/run/registry/registry.json` 并设置 `REGISTRY_FILE`。监控中心一侧需在 `GATEWAYS` 中加入该编号并重新执行 `docker compose up -d`。
+然后在 `deploy` 目录执行：
 
-登记表修改后约 10 秒自动生效：
+```bash
+sudo docker compose up -d --wait
+```
+
+独立部署时，在网关主机运行同一镜像，设置 `GATEWAY_ID`、`ZABBIX_ADDR`，把登记表挂载到 `/run/registry/registry.json` 并设置 `REGISTRY_FILE`。监控中心一侧需在 `GATEWAYS` 中加入该编号并重新执行 `docker compose up -d`。登记表修改后约 10 秒自动生效：
 
 ```json
 {"devices": [{"id": "legacy-001", "key": "64 位十六进制密钥", "enabled": true}]}
@@ -51,47 +77,77 @@ uname -m; cat /proc/cpuinfo
 
 | 产物 | 适用 |
 | --- | --- |
-| `armv5te-soft` | ARM926 等 ARMv5TE，也可在多数 ARMv7 上运行 |
+| `armv5te-soft` | ARM926 等 ARMv5TE，也可在多数 ARMv7 上运行。不确定时先用这个 |
 | `armv7a-hard` | 带 VFP 的 ARMv7-A，如 Cortex-A5 |
 | `aarch64` | 64 位 ARM |
 | `x86_64` | 64 位 x86 |
 
-### 一键生成安装包
+### 安装
 
-见 [AI 接入](ai-access.md#旧固件)，从面板或 AI 助手获得命令。
+1. 从面板或 AI 助手取得命令，见 [AI 接入](ai-access.md#旧固件)，在能访问面板的电脑上执行，生成 `litemon-pack` 目录。
+2. 把目录复制到设备的 `/tmp`，例如：
 
-### 手工安装
+   ```bash
+   tar -cf - litemon-pack | ssh root@设备地址 'cd /tmp && tar -xf -'
+   ```
 
-1. 登记设备，取得密钥与登记表条目，见[管理员手册](admin-guide.md#接入设备)。
-2. 把 `litemon-collector`、`install-on-device.sh`、`litemon-collector.init` 和填写好的 `litemon.conf` 放在同一目录，复制到设备的 `/tmp`。
-3. 执行 `sh install-on-device.sh --check`，核对显示的数值与设备实际情况一致。
-4. 执行 `sh install-on-device.sh --i-can-recover`。系统分区只读时加 `--dir 可写目录`。
+3. 在设备上检查。核对显示的数值与设备实际情况一致，并确认提示“可以连接网关”：
 
-脚本不修改固件和已有服务。找不到标准开机目录时，会提示需要手动加入开机脚本的那一行。
+   ```bash
+   cd /tmp/litemon-pack && sh install-on-device.sh --check
+   ```
 
-卸载：
+4. 安装：
+
+   ```bash
+   sh install-on-device.sh --i-can-recover
+   ```
+
+5. 重启一次设备，确认面板恢复为“正常”，然后删除 `litemon-pack` 目录，其中有这台设备的密钥。
+
+以下情况会拒绝安装，不写入任何内容：架构不符、所在分区或数据分区已用 95% 以上、系统分区为只读或位于内存中、无法识别开机方式。
+
+| 选项 | 用途 |
+| --- | --- |
+| `--dir 目录` | 系统分区空间不足时，把程序放到这个可写的持久目录 |
+| `--remount` | 系统分区为只读时，临时改为可写，写完立即改回只读 |
+| `--hook 文件` | 无法识别开机方式时，指定一个固件开机会执行的脚本 |
+| `--no-autostart` | 只在本次运行，不接入开机启动 |
+
+没有使用一键安装时，先[登记设备](admin-guide.md#接入设备)取得密钥，再把 `litemon-collector`、`install-on-device.sh`、`litemon-collector.init` 和填写好的 `litemon.conf` 放在同一目录，从第 2 步开始。
+
+### 开机启动
+
+安装脚本按固件实际的开机方式接入，`--check` 会显示将使用哪一种：
+
+| 固件的开机方式 | 接入方法 |
+| --- | --- |
+| 按运行级别启动（`/etc/rc5.d` 等） | 新增 `S95litemon` 链接 |
+| `rcS` 依次执行某个目录下的 `S??*` | 在该目录新增 `S95litemon` 链接 |
+| OpenWrt | 在 `/etc/rc.d` 新增 `S95litemon` 链接 |
+| 开机时执行 `/etc/rc.local` | 加入一行 |
+| BusyBox `inittab` | 加入一行，程序意外退出后会自动重新拉起 |
+| 只有 `rcS` | 加入一行 |
+
+优先新增文件，不改动已有内容。必须修改已有脚本时，先检查语法再整体替换，原文件保留为“文件名.before-litemon”。启动过程立即返回，不拖慢开机。
+
+### 卸载
 
 ```bash
 sh install-on-device.sh --uninstall
 ```
 
-## 供一键安装下载
-
-把[构建](build.md#旧机采集器)产物放到 `deploy/collector/`，目录结构与 `collector/build/` 相同，无需重启：
-
-```bash
-cd collector && make release audit
-for a in armv5te-soft armv7a-hard aarch64 x86_64; do install -Dm755 build/$a/litemon-collector ../deploy/collector/$a/litemon-collector; done
-install -m644 build/SHA256SUMS ../deploy/collector/
-```
+停止程序、还原开机启动并删除文件。安装后没有改动过的开机脚本恢复为原文件；改动过的只去掉安装时加入的部分。安装时用过 `--dir` 或 `--remount` 的，卸载时也要加上。最后到面板撤销设备。
 
 ## 排查
 
-`litemon-collector -t -c /etc/litemon.conf` 采样 5 秒并打印结果，不连接网关。
+`litemon-collector -t -c /etc/litemon.conf` 采样 5 秒并打印结果，再检查能否连接网关，不上报数据。
 
 | 现象 | 处理 |
 | --- | --- |
 | 自检提示格式错误或无法执行 | 架构不符 |
-| 本机数值正常，面板没有数据 | 核对网关地址与密钥，查看网关日志 |
+| 提示无法解析网关域名 | 设备没有可用的 DNS。在配置中加入 `dns=服务器地址`，或把 `gateway` 改为 IP |
+| 提示无法连接网关 | 检查网关是否启用、`GATEWAY_BIND` 与云服务商的安全组 |
+| 可以连接网关，面板没有数据 | 核对密钥，查看 `docker compose logs gateway` |
 | CPU 或速率为空 | 首次采样、重启或计数器回绕，下一周期恢复 |
 | 内存标为“估算” | 旧内核没有 `MemAvailable`，属正常 |

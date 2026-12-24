@@ -79,6 +79,8 @@ const HEALTHY = {
 export const SCENARIOS = {
 	/** 覆盖全部状态。 */
 	default: (devices) => ({ devices }),
+	/** 旧设备网关已填写但不能使用，其余与默认相同。 */
+	"gateway-issue": (devices) => ({ devices }),
 	/** 全部正常。 */
 	healthy: (devices, now) => ({
 		devices: devices.map((device, index) => ({
@@ -366,7 +368,11 @@ export function createMockApi({
 				...assist,
 				groups: GROUPS,
 				agent: true,
-				collector: true,
+				collector: scenario !== "gateway-issue",
+				collectorIssue:
+					scenario === "gateway-issue"
+						? "LOCAL_GATEWAY_ADDR 是域名或公网地址。旧设备上报的内容有签名但不加密，确认可以经公网传输后设置 LOCAL_GATEWAY_PUBLIC=yes"
+						: "",
 				architectures: ["armv5te-soft", "armv7a-hard", "aarch64", "x86_64"],
 				mcpUrl: "https://monitor.example.com/mcp",
 			});

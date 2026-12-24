@@ -64,7 +64,7 @@ sh install-on-device.sh --check
 sh install-on-device.sh --i-can-recover
 ```
 
-`--check` 只检查，不写入。磁盘将满、分区只读或架构不符时拒绝安装。没有恢复手段的设备不要安装，改用[其他接入方式](collector.md)。
+`--check` 只检查，不写入，并显示将怎样接入开机启动。磁盘将满、分区只读或架构不符时拒绝安装。没有恢复手段的设备不要安装，改用[其他接入方式](collector.md)。复制到设备的方法、开机启动与全部选项见[旧机采集器](collector.md#安装)。
 
 ## 部署配置
 
@@ -74,9 +74,9 @@ sh install-on-device.sh --i-can-recover
 | --- | --- |
 | `PUBLIC_URL` | 用户访问面板的地址，写入安装命令。留空时使用浏览器当前地址 |
 | `AGENT_SERVER` | VPS 上报的地址与端口，如 `monitor.example.com:10051`。还需把 `COLLECT_BIND` 设为对应网卡的地址，并用防火墙只放行这些 VPS |
-| `LOCAL_GATEWAY_ADDR` | 旧设备访问本机采集网关的内网地址，如 `192.168.1.10:8460`，需启用 `--profile gateway` |
+| `LOCAL_GATEWAY_ADDR` | 旧设备访问本机采集网关的地址，如 `192.168.1.10:8460`。还需启用网关，见[旧机采集器](collector.md#启用) |
+| `LOCAL_GATEWAY_PUBLIC` | `LOCAL_GATEWAY_ADDR` 为域名或公网 IP 时须设为 `yes`，表示已知悉旧设备上报的内容不加密 |
 
-- 旧固件安装还需要把采集器放到 `deploy/collector/`，见[旧机采集器](collector.md#供一键安装下载)。
 - 一键安装只支持与面板同机的采集网关。远端网关仍用 `provision device` 登记。
 - 目标机器须信任面板的证书。自签名证书下，`curl` 会拒绝执行，不要用关闭证书校验的办法绕过。
 

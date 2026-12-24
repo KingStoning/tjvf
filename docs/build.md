@@ -6,7 +6,7 @@
 | --- | --- |
 | 前端 | Node.js 22、pnpm 11.5.1 |
 | 适配服务、网关 | Go 1.27.5，只用标准库 |
-| 旧机采集器 | zig 0.17.1（交叉编译到静态 musl） |
+| 旧机采集器 | zig 0.17.1（交叉编译到静态 musl），摘要见 `collector/zig.txt` |
 | 镜像 | Docker Compose v2，基础镜像摘要见 `deploy/images.lock` |
 
 ## 镜像
@@ -14,6 +14,8 @@
 ```bash
 cd deploy && docker compose --profile gateway build
 ```
+
+入口镜像会同时编译全部架构的旧机采集器，首次构建需要从 PyPI 下载约 100 MB 的编译器。网络较慢时可指定镜像站：`docker compose build --build-arg PIP_INDEX_URL=地址 edge`。
 
 ## 前端
 
@@ -38,11 +40,13 @@ cd collector && make test && make release audit ZIG=/path/to/zig
 
 产物在 `collector/build/<架构>/`，校验和在 `SHA256SUMS`。每个架构都会单独构建并检查体积、静态链接和禁用的系统调用。
 
-在 2.6.39 与 4.1.0 内核的仿真机中验证，需要 `qemu-system-arm`：
+在 2.6.39 与 4.1.0 内核的仿真机中验证，需要 `qemu-system-arm`、`qemu-arm`、`mke2fs` 和 root 权限：
 
 ```bash
-python3 collector/tests/qemu/run.py
+collector/tests/qemu/build-busybox.sh && python3 collector/tests/qemu/run.py
 ```
+
+第一条命令按目标固件的版本构建 BusyBox 1.18.5 与 1.24.2，需要 `arm-linux-gnueabi-gcc`。没有构建时只使用官方的 1.18.4 程序，并提示未执行的组合。
 
 ## 其他检查
 
@@ -50,6 +54,7 @@ python3 collector/tests/qemu/run.py
 | --- | --- |
 | `python3 templates/check.py` | 模板约定、可执行类型、默认凭据 |
 | `deploy/scripts/check-images.sh` | 镜像摘要与清单一致 |
+| `deploy/scripts/check-shell.sh` | 脚本语法，以及设备端脚本不使用旧版 shell 有缺陷的写法 |
 | `node tests/ui/interact.mjs` | 浏览器交互 |
 | `node tests/visual/run.mjs` | 视觉回归，先运行 `tests/visual/build-upstream.sh` |
 | `python3 tests/e2e/flow.py` | 主流程与越权，需要运行中的预发布环境 |

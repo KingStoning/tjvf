@@ -39,8 +39,10 @@ sudo docker compose up -d --wait
 | --- | --- | --- |
 | 443 | 用户 | `EDGE_BIND`，默认所有地址 |
 | 10051 | 授权网关与直接上报的 VPS | `COLLECT_BIND`，默认仅本机 |
-| 8460 | 隔离网段内的旧设备 | `GATEWAY_BIND`，默认仅本机，需启用 `gateway` |
+| 8460 | 旧设备。内容有签名、不加密，见[旧机采集器](collector.md#内容不加密) | `GATEWAY_BIND`，默认仅本机，需启用 `gateway` |
 | 8088 | 管理员 | 固定为 `127.0.0.1` |
+
+443 以外的端口不能经过 CDN 代理。10051 与 8460 使用的域名须直接指向服务器。
 
 Docker 发布的端口不受 ufw 控制，请把 `COLLECT_BIND` 绑定到采集网段的地址，或在 `DOCKER-USER` 链中限制来源。
 

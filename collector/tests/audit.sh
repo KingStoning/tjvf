@@ -1,11 +1,11 @@
 #!/bin/sh
 # 检查发布产物：体积、静态链接，以及不得出现的能力。
-# 采集器不应能执行命令、监听端口、解析域名、创建进程或写文件。
+# 采集器不应能执行命令、监听端口、创建进程或写文件。
 set -eu
 dir=$1
 shift
 limit=1048576
-banned='^(execve|execv|execl|execlp|execvp|execvpe|fexecve|posix_spawn|posix_spawnp|fork|vfork|clone|system|popen|bind|listen|accept|accept4|getaddrinfo|gethostbyname|res_query|dlopen|openpty|forkpty|ptrace|creat|mkstemp|rename|unlink|mkdir|fopen|syslog)$'
+banned='^(execve|execv|execl|execlp|execvp|execvpe|fexecve|posix_spawn|posix_spawnp|fork|vfork|clone|system|popen|bind|listen|accept|accept4|getaddrinfo|gethostbyname|res_query|malloc|dlopen|openpty|forkpty|ptrace|creat|mkstemp|rename|unlink|mkdir|fopen|syslog)$'
 status=0
 for abi in "$@"; do
     bin=$dir/$abi/litemon-collector

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/KingStoning/tjvf/collector/gateway/ingest"
+	"github.com/KingStoning/tjvf/collector/gateway/limit"
 	"github.com/KingStoning/tjvf/collector/gateway/registry"
 	"github.com/KingStoning/tjvf/collector/gateway/trapper"
 )
@@ -28,6 +29,9 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// 每次上报使用一条短连接。单个来源的限额须容纳同一出口地址后面的多台设备。
+const maxConns, maxConnsPerSource = 512, 64
 
 func env(name, def string) string {
 	if v := os.Getenv(name); v != "" {
@@ -72,8 +76,12 @@ func run() error {
 		ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second,
 		ErrorLog: slog.NewLogLogger(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}), slog.LevelDebug),
 	}
+	listener, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return fmt.Errorf("监听失败: %w", err)
+	}
 	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServe() }()
+	go func() { failed <- srv.Serve(limit.New(listener, maxConns, maxConnsPerSource)) }()
 	slog.Info("网关已启动", "addr", srv.Addr, "gateway", id, "devices", reg.Len())
 	select {
 	case err := <-failed:

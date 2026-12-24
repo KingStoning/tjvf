@@ -9,6 +9,10 @@
 !deploy/backup
 !deploy/install
 !collector/init
+!collector/Makefile
+!collector/zig.txt
+!collector/src
+!collector/tests/audit.sh
 **/*_test.go
 **/node_modules
 **/dist

@@ -312,6 +312,19 @@ describe("管理", () => {
 		expect(await screen.findByText("已撤销")).toBeVisible();
 	});
 
+	it("旧设备网关不能使用时说明原因，只提供主机安装", async () => {
+		const { user } = renderApp("/admin", { scenario: "gateway-issue" });
+		await user.click(await screen.findByRole("button", { name: "AI 接入" }));
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			/旧固件暂时不能一键安装.*LOCAL_GATEWAY_PUBLIC=yes/,
+		);
+		await user.click(screen.getByRole("button", { name: "生成安装命令" }));
+		const dialog = within(await screen.findByRole("dialog"));
+		expect(
+			within(dialog.getByLabelText("类型")).getAllByRole("option"),
+		).toHaveLength(1);
+	});
+
 	it("新建与提前结束维护期", async () => {
 		const { user } = renderApp("/admin", { count: 3 });
 		await user.click(await screen.findByRole("button", { name: "维护期" }));
