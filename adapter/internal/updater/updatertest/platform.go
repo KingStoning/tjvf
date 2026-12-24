@@ -46,6 +46,7 @@ type Platform struct {
 	Jobs     map[string]*job
 	Executed map[string]int // 每台设备实际开始执行的次数
 	Down     bool
+	Requests int           // 收到的请求数
 	Lax      bool          // 不处理过期，用来检验面板是否会补充取消
 	Lose     int           // 接下来几次提交在到达平台之前丢失
 	Mute     int           // 接下来几次提交平台已收到，但应答丢失
@@ -150,6 +151,7 @@ func (p *Platform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(v)
 	}
 	refuse := func(code int, name, message string) { write(code, map[string]string{"code": name, "message": message}) }
+	p.Requests++
 	if p.Down {
 		refuse(http.StatusServiceUnavailable, "down", "")
 		return

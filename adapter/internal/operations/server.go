@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/KingStoning/tjvf/adapter/internal/assist"
@@ -17,7 +18,7 @@ import (
 )
 
 // tickEvery 是后台核对的间隔，决定撤销授权后多久终止会话。
-const tickEvery = 5 * time.Second
+var tickEvery = 5 * time.Second
 
 // Identity 核验请求的调用者。Confirm 用于写操作，另外检查来源与防跨站令牌。
 type Identity interface {
@@ -77,16 +78,32 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-// Run 在后台核对会话与外部系统。单次异常不影响后续执行。
+// Run 在后台核对会话与任务。两者各自循环：更新服务没有应答时，不能耽误撤权后终止终端会话，反之亦然。
 func (s *Server) Run(ctx context.Context) {
-	safely := func(what string, f func()) {
-		defer func() {
-			if p := recover(); p != nil {
-				slog.Error("后台任务崩溃", "task", what, "panic", p)
+	var both sync.WaitGroup
+	both.Go(func() {
+		every(ctx, func(n int) {
+			if n%4 == 0 {
+				safely("堡垒机健康检查", func() { s.checkBastion(ctx) })
 			}
-		}()
-		f()
-	}
+			safely("会话核对", func() { s.reconcileSessions(ctx, n%12 == 0) })
+			if n%60 == 0 {
+				safely("资产核对", func() { s.refreshAssets(ctx) })
+			}
+		})
+	})
+	both.Go(func() {
+		every(ctx, func(n int) {
+			if n%4 == 0 {
+				safely("更新服务检查", func() { s.checkUpdater(ctx) })
+			}
+			safely("任务对账", func() { s.reconcileTasks(ctx) })
+		})
+	})
+	both.Wait()
+}
+
+func every(ctx context.Context, f func(n int)) {
 	tick := time.NewTicker(tickEvery)
 	defer tick.Stop()
 	for n := 0; ; n++ {
@@ -94,17 +111,19 @@ func (s *Server) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-		}
-		if n%4 == 0 {
-			safely("堡垒机健康检查", func() { s.checkBastion(ctx) })
-			safely("更新服务检查", func() { s.checkUpdater(ctx) })
-		}
-		safely("会话核对", func() { s.reconcileSessions(ctx, n%12 == 0) })
-		safely("任务对账", func() { s.reconcileTasks(ctx) })
-		if n%60 == 0 {
-			safely("资产核对", func() { s.refreshAssets(ctx) })
+			f(n)
 		}
 	}
+}
+
+// safely 使单次异常不影响后续执行。
+func safely(what string, f func()) {
+	defer func() {
+		if p := recover(); p != nil {
+			slog.Error("后台任务崩溃", "task", what, "panic", p)
+		}
+	}()
+	f()
 }
 
 // AI 接入密钥的权限名称，与 assist 包一致。

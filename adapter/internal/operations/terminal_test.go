@@ -1,10 +1,14 @@
 package operations
 
 import (
+	"context"
+	"encoding/pem"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -418,6 +422,35 @@ func TestSessionLifecycle(t *testing.T) {
 	if len(d.jms.Killed) != 0 {
 		t.Errorf("不应终止正常的会话: %v", d.jms.Killed)
 	}
+}
+
+// 更新服务卡住不应答时，撤权后仍能及时终止终端会话。
+func TestHangingUpdaterDoesNotDelayRevocation(t *testing.T) {
+	defer func(v time.Duration) { tickEvery = v }(tickEvery)
+	tickEvery = 10 * time.Millisecond
+	d := setupTerminal(t)
+	d.bind()
+	d.open()
+	id := d.jms.Connect(jmstest.AssetA)
+	hang := make(chan struct{})
+	stuck := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hang }))
+	defer stuck.Close()
+	defer close(hang)
+	d.write(filepath.Join(d.config, "stuck.pem"), string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: stuck.Certificate().Raw})))
+	d.write(filepath.Join(d.secrets, updaterSecret), "x")
+	d.configure(obj{"terminal": obj{"enabled": true, "bastion": "https://bastion.example.com", "api": d.jms.URL, "ca": "ca.pem"}, "updates": obj{"enabled": true, "api": stuck.URL, "ca": "stuck.pem"}})
+	ctx, stop := context.WithCancel(t.Context())
+	finished := make(chan struct{})
+	go func() { d.srv.Run(ctx); close(finished) }()
+	var killed []string
+	for started := time.Now(); len(killed) == 0 && time.Since(started) < 3*time.Second; time.Sleep(10 * time.Millisecond) {
+		d.jms.Change(func(s *jmstest.Server) { killed = slices.Clone(s.Killed) })
+	}
+	if len(killed) == 0 || killed[0] != id {
+		t.Errorf("没有及时终止: %v", killed)
+	}
+	stop()
+	<-finished
 }
 
 // 用户直接在堡垒机中打开的会话不归面板管理，撤权时也不终止。

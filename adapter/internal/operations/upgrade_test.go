@@ -975,6 +975,46 @@ func TestServiceOutage(t *testing.T) {
 	}
 }
 
+// 更新服务没有应答时，每轮只尝试一次，不逐台等待超时。
+func TestOutageDoesNotWaitForEveryDevice(t *testing.T) {
+	d := setupUpgrade(t)
+	d.hosts = nil
+	var ids []string
+	nodes := map[string]bool{}
+	for n := range 12 {
+		id := fmt.Sprintf("demo-%02d", n)
+		ids, nodes[id] = append(ids, id), true
+		d.hosts = append(d.hosts, d.device(id, node.TypeCollector, oldGroup, nil))
+		d.manage(id, updater.Collector, "1.1.0", legacy)
+	}
+	d.users["admin"].Nodes, d.users["approver"].Nodes = nodes, nodes
+	d.p.RunFor = time.Hour
+	made := d.must(d.request("admin", collectorRelease, obj{"batchSize": 20}, ids...))
+	id := made["id"].(string)
+	d.p.Behavior["demo-00"] = updatertest.Fail
+	d.must(d.allow(made, 1))
+	d.must(d.allow(made, 2))
+	d.p.Change(func(p *updatertest.Platform) { p.RunFor = 0 })
+	d.run(30 * time.Second)
+	d.p.Change(func(p *updatertest.Platform) { p.RunFor = time.Hour })
+	d.must(d.call("approver", "POST", "/tasks/"+id+"/resume", obj{"reason": "x"}))
+	d.run(20 * time.Second)
+	if n := d.task(id)["summary"].(obj)["running"]; n != 11.0 {
+		t.Fatalf("%v", d.task(id)["summary"])
+	}
+	d.p.Change(func(p *updatertest.Platform) { p.Down, p.Requests = true, 0 })
+	d.now = d.now.Add(pollEvery)
+	d.srv.reconcileTasks(t.Context())
+	if d.p.Requests != 1 {
+		t.Errorf("一轮尝试了 %d 次", d.p.Requests)
+	}
+	d.p.Requests = 0
+	out := d.must(d.call("approver", "POST", "/tasks/"+id+"/cancel", obj{}))
+	if d.p.Requests != 1 || len(out["refused"].([]any)) != 11 || out["canceled"] != 0.0 {
+		t.Errorf("取消时尝试了 %d 次: %v", d.p.Requests, out)
+	}
+}
+
 func TestInvalidCredentialPausesInsteadOfFailing(t *testing.T) {
 	d := setupUpgrade(t)
 	made := d.must(d.request("admin", collectorRelease, nil, "old-01"))

@@ -1,6 +1,7 @@
 package operations
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -600,7 +601,7 @@ func (s *Server) cancelTask(w http.ResponseWriter, r *http.Request, v *view) {
 		if err := s.withdraw(t.ID, v, "canceled", "由 "+v.Username+" 取消"); err != nil && !isRefusal(err) {
 			return err
 		}
-		client, clientErr := s.updater(v.cfg, v.cfgErr)
+		client, down := s.updater(v.cfg, v.cfgErr) // 没有应答后不再逐台等待
 		for _, i := range s.Store.Task(t.ID).Items {
 			if i.Status == StatusCanceled && i.ErrorCode == "canceled" {
 				canceled++
@@ -608,10 +609,12 @@ func (s *Server) cancelTask(w http.ResponseWriter, r *http.Request, v *view) {
 			if !i.Status.submitted() {
 				continue
 			}
-			err := clientErr
+			err := down
 			var job *updater.Job
 			if err == nil {
-				job, err = client.Cancel(r.Context(), i.Key)
+				if job, err = client.Cancel(r.Context(), i.Key); errors.Is(err, updater.ErrUnavailable) {
+					down = err
+				}
 			}
 			if err == nil {
 				s.applyJob(t, i, job, v)
@@ -661,25 +664,29 @@ func (s *Server) reconcileTasks(ctx context.Context) {
 	if len(active) == 0 {
 		return
 	}
-	v, err := s.look(ctx, nil)
-	if err != nil {
-		return // 监控中心不可用时无法确认设备情况，下一轮再试
-	}
-	client, clientErr := s.updater(v.cfg, v.cfgErr)
+	var down error                              // 更新服务没有应答时，本轮不再逐台等待，只处理过期
 	for _, t := range slices.Backward(active) { // 先处理较早的任务
 		for _, i := range t.Items {
-			if ctx.Err() != nil {
-				return
+			if i.Status.final() {
+				continue
 			}
-			s.step(ctx, v, t, i, client, clientErr)
+			// 每台都重新读取时间、配置与监控数据：一轮可能持续较久，期间窗口会结束，功能也可能被关闭。
+			v, err := s.look(ctx, nil)
+			if err != nil || ctx.Err() != nil {
+				return // 监控中心不可用时无法确认设备情况，下一轮再试
+			}
+			client, clientErr := s.updater(v.cfg, v.cfgErr)
+			if err := s.step(ctx, v, t, i, client, cmp.Or(clientErr, down)); errors.Is(err, updater.ErrUnavailable) {
+				down = err
+			}
 		}
 	}
 }
 
-func (s *Server) step(ctx context.Context, v *view, t *Task, i Item, client *updater.Client, clientErr error) {
+// step 推进一台设备。返回更新服务的错误，其余问题写入记录。
+func (s *Server) step(ctx context.Context, v *view, t *Task, i Item, client *updater.Client, clientErr error) error {
 	expired := !v.now.Before(t.EndsAt)
 	switch {
-	case i.Status.final():
 	case expired && (i.Status == StatusPending || i.Status == StatusAwaiting || i.Status == StatusApproved):
 		// 过期后设备恢复在线也不会补执行。
 		code, message := "window_expired", "维护窗口已过，没有执行"
@@ -696,19 +703,20 @@ func (s *Server) step(ctx context.Context, v *view, t *Task, i Item, client *upd
 		}
 	case i.Status == StatusApproved:
 		if v.cfg.Updates.Enabled && !v.now.Before(t.StartsAt) && s.turn(t.ID, i.Wave) {
-			s.dispatch(ctx, v, t, i, client)
+			return s.dispatch(ctx, v, t, i, client)
 		}
 	case i.Status.submitted():
 		every := pollEvery
 		if since := v.now.Sub(i.SubmittedAt); since > giveUpAfter {
-			return
+			return nil
 		} else if since > time.Hour && i.Status == StatusVerifying && i.Samples == 0 {
 			every = slowPollEvery // 收到采样后恢复正常间隔，否则看不到连续的周期
 		}
 		if v.now.Sub(i.CheckedAt) >= every {
-			s.follow(ctx, v, t, i, client)
+			return s.follow(ctx, v, t, i, client)
 		}
 	}
+	return nil
 }
 
 // turn 判断是否轮到某一批：任务没有暂停，且前面各批都已结束。
@@ -741,7 +749,7 @@ func (s *Server) recheck(ctx context.Context, v *view, t *Task, i Item) {
 }
 
 // dispatch 在执行前重新预检，全部条件仍满足时才提交给更新服务。
-func (s *Server) dispatch(ctx context.Context, v *view, t *Task, i Item, client *updater.Client) {
+func (s *Server) dispatch(ctx context.Context, v *view, t *Task, i Item, client *updater.Client) error {
 	block := func(rs ...reason) {
 		if ok, _ := s.Store.changeItem(t.ID, i.Key, StatusApproved, func(i *Item) {
 			i.Status, i.Reasons, i.ErrorCode, i.ErrorMessage, i.CheckedAt = StatusBlocked, rs, rs[0].Code, rs[0].Message, v.now
@@ -753,52 +761,52 @@ func (s *Server) dispatch(ctx context.Context, v *view, t *Task, i Item, client 
 		}
 	}
 	if v.now.Sub(i.CheckedAt) < pollEvery && !i.CheckedAt.IsZero() {
-		return
+		return nil
 	}
 	h := v.snap.ByID[i.DeviceID]
 	if h == nil {
 		if !v.status.APIDown {
 			block(reason{"device_revoked", "设备已撤销"})
 		}
-		return
+		return nil
 	}
 	d, err := client.Device(ctx, i.DeviceID)
 	if err != nil && !errors.Is(err, updater.ErrNotFound) {
 		slog.Warn("更新服务不可用，稍后重试", "error", err)
 		_, _ = s.Store.changeItem(t.ID, i.Key, StatusApproved, func(i *Item) { i.CheckedAt = v.now })
-		return
+		return err
 	}
 	if t.Kind == KindUpgrade {
 		releases, lerr := LoadReleases(s.ConfigDir)
 		if lerr != nil {
-			return
+			return nil
 		}
 		at := slices.IndexFunc(releases, func(r Release) bool {
 			return r.ID == t.Release.ID && r.SHA256 == t.Release.SHA256 && r.Version == t.Release.Version
 		})
 		if at < 0 {
 			block(reason{"release_withdrawn", "版本已不在批准列表中"})
-			return
+			return nil
 		}
 		offered, oerr := client.Releases(ctx)
 		if oerr != nil {
-			return
+			return oerr
 		}
 		if status, reasons := v.preflight(h, d, err, &releases[at], offered); status != StatusAwaiting {
 			block(reasons...)
-			return
+			return nil
 		}
 	} else if err != nil {
 		block(because(codeNoUpdater, ""))
-		return
+		return nil
 	} else if !d.Online {
 		block(because(codeUpdaterOffline, ""))
-		return
+		return nil
 	}
 	auditID := audit.NewID()
 	if _, err := s.Audit.Append(audit.Record{AuditID: auditID, Event: "update.dispatch", Actor: t.CreatedBy, Target: i.DeviceID, Ticket: t.ID, Result: "requested", Detail: t.Title}); err != nil {
 		slog.Error("审计写入失败，暂不提交", "error", err)
-		return
+		return nil
 	}
 	// 先记下“结果不明”再提交：即使此刻中断，恢复后也会先对账，不会重复执行。
 	ok, err := s.Store.changeItem(t.ID, i.Key, StatusApproved, func(i *Item) {
@@ -809,7 +817,7 @@ func (s *Server) dispatch(ctx context.Context, v *view, t *Task, i Item, client 
 		}
 	})
 	if !ok || err != nil {
-		return
+		return nil
 	}
 	i = *s.item(t.ID, i.Key)
 	req := updater.Request{Key: i.Key, Kind: t.Kind, NodeID: i.DeviceID, NotAfter: &t.EndsAt}
@@ -835,6 +843,7 @@ func (s *Server) dispatch(ctx context.Context, v *view, t *Task, i Item, client 
 	default:
 		slog.Warn("提交结果不明，先对账", "task", t.ID, "error", err)
 	}
+	return err
 }
 
 func (s *Server) item(id, key string) *Item {
@@ -849,7 +858,7 @@ func (s *Server) item(id, key string) *Item {
 }
 
 // follow 查询已提交任务的进展。
-func (s *Server) follow(ctx context.Context, v *view, t *Task, i Item, client *updater.Client) {
+func (s *Server) follow(ctx context.Context, v *view, t *Task, i Item, client *updater.Client) error {
 	touch := func(change func(*Item)) {
 		_, _ = s.Store.changeItem(t.ID, i.Key, i.Status, func(i *Item) {
 			i.CheckedAt = v.now
@@ -859,8 +868,7 @@ func (s *Server) follow(ctx context.Context, v *view, t *Task, i Item, client *u
 		})
 	}
 	if !i.InstalledAt.IsZero() {
-		s.verify(ctx, v, t, i, client)
-		return
+		return s.verify(ctx, v, t, i, client)
 	}
 	job, err := client.Job(ctx, i.Key)
 	switch {
@@ -870,7 +878,7 @@ func (s *Server) follow(ctx context.Context, v *view, t *Task, i Item, client *u
 			s.finish(t, i, v, StatusFailed, func(i *Item) {
 				i.ErrorCode, i.ErrorMessage = "submit_failed", "更新服务没有收到任务，设备没有改动"
 			})
-			return
+			return nil
 		}
 		touch(func(i *Item) {
 			i.Status, i.ErrorCode, i.ErrorMessage, i.CheckedAt = StatusApproved, "", "", time.Time{}
@@ -890,6 +898,7 @@ func (s *Server) follow(ctx context.Context, v *view, t *Task, i Item, client *u
 		}
 		s.applyJob(t, i, job, v)
 	}
+	return err
 }
 
 // applyJob 把更新服务的任务状态写入记录。安装完成只进入待核验，不直接算作成功。
@@ -969,7 +978,7 @@ func (s *Server) applyJob(t *Task, i Item, job *updater.Job, v *view) {
 }
 
 // verify 确认升级结果：更新服务确认的实际版本、同一设备编号，以及连续两个正常的采样周期。
-func (s *Server) verify(ctx context.Context, v *view, t *Task, i Item, client *updater.Client) {
+func (s *Server) verify(ctx context.Context, v *view, t *Task, i Item, client *updater.Client) error {
 	since := v.now.Sub(i.InstalledAt)
 	wait := func(code, message string, more func(*Item)) {
 		if since > verifyFor {
@@ -986,23 +995,23 @@ func (s *Server) verify(ctx context.Context, v *view, t *Task, i Item, client *u
 	switch {
 	case err != nil:
 		wait("version_unknown", "更新服务没有给出实际版本", nil)
-		return
+		return err
 	case d.Version == nil || *d.Version == "":
 		wait("version_unknown", "更新服务没有给出实际版本", nil)
-		return
+		return nil
 	case *d.Version != t.Release.Version && since < settleFor:
 		wait("version_pending", "等待更新服务刷新版本", nil)
-		return
+		return nil
 	case *d.Version != t.Release.Version || d.Component != t.Release.Component:
 		s.finish(t, i, v, StatusFailed, func(i *Item) {
 			i.ObservedVersion, i.ErrorCode, i.ErrorMessage = d.Version, "version_mismatch", "更新服务报告完成，但实际版本不是目标版本"
 		})
-		return
+		return nil
 	}
 	h := v.snap.ByID[i.DeviceID]
 	if h == nil || v.monitored(h).State != node.Online {
 		wait("no_samples", "版本已更新，等待设备恢复正常上报", func(i *Item) { i.ObservedVersion, i.Samples, i.SampleAt = d.Version, 0, 0 })
-		return
+		return nil
 	}
 	samples, last := i.Samples, i.SampleAt
 	if seen := h.LastSeen(); seen > i.InstalledAt.Unix() && seen > last {
@@ -1015,11 +1024,12 @@ func (s *Server) verify(ctx context.Context, v *view, t *Task, i Item, client *u
 		wait("no_samples", fmt.Sprintf("版本已更新，已收到 %d 个正常采样，需要连续 %d 个", samples, needSamples), func(i *Item) {
 			i.ObservedVersion, i.Samples, i.SampleAt = d.Version, samples, last
 		})
-		return
+		return nil
 	}
 	s.finish(t, i, v, StatusSucceeded, func(i *Item) {
 		i.ObservedVersion, i.Samples, i.SampleAt, i.ErrorCode, i.ErrorMessage = d.Version, samples, last, "", ""
 	})
+	return nil
 }
 
 // finish 写入最终结果与审计。有设备失败或回退时，暂停还没有提交的后续批次。
