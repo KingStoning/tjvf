@@ -1,14 +1,15 @@
 #!/bin/sh
 # 在新的独立卷中恢复数据库备份，核验后可切换。原卷始终保留。
-# 用法：scripts/restore.sh <备份名，如 litemon-20260101T000000Z> --identity <离线私钥> [--switch]
-# 不带 --switch 时只做恢复演练，不影响正在运行的服务。
+# 用法：scripts/restore.sh <备份名，如 litemon-20260101T000000Z> --identity <离线私钥> [--switch] [--files 空目录]
+# 不带 --switch 时只做恢复演练，不影响正在运行的服务。--files 把审计日志、密钥摘要与任务记录另外解到指定目录。
 set -eu
 cd "$(dirname "$0")/.."
-name='' identity='' switch=0
+name='' identity='' switch=0 files=''
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--identity) identity="${2:?缺少私钥文件}"; shift 2 ;;
 	--switch) switch=1; shift ;;
+	--files) files="${2:?缺少目录}"; shift 2 ;;
 	-*) sed -n '2,4p' "$0"; exit 2 ;;
 	*) name="$1"; shift ;;
 	esac
@@ -20,6 +21,11 @@ started=$(date +%s)
 echo "$name" | grep -Eq '^litemon-[0-9]{8}T[0-9]{6}Z$' || die "请给出备份名，例如 litemon-20260101T000000Z"
 [ -r "$identity" ] || die "请用 --identity 指定私钥文件"
 identity=$(readlink -f "$identity")
+if [ -n "$files" ]; then
+	mkdir -p "$files"
+	[ -z "$(ls -A "$files")" ] || die "目录 $files 不是空的"
+	files=$(readlink -f "$files")
+fi
 dir=$(get_env BACKUP_DIR)
 image=$(sed -n 's/^    image: \(postgres:.*\)$/\1/p' compose.yaml)
 tool="litemon/backup:$(get_env LITEMON_VERSION)"
@@ -64,6 +70,15 @@ latest=$(query "select coalesce(to_char(to_timestamp(max(clock)) at time zone 'U
 say "核验：主机 $hosts 台，账号 $users 个，库结构版本 $version，最后一条历史 $latest UTC"
 docker stop -t 60 "$box" >/dev/null
 
+# 数据库以外的状态。只统计数量，解密内容留在内存中；加 --files 时写到指定目录。
+if [ -n "$files" ]; then set -- -v "$files:/meta"; else set -- --tmpfs /meta:mode=700; fi
+# shellcheck disable=SC2016
+docker run --rm --network none --tmpfs /tmp:mode=700 "$@" -v "$dir:/backup:ro" -v "$identity:/identity:ro" --entrypoint sh "$tool" -c '
+	age -d -i /identity "/backup/$0.meta.age" >/tmp/meta.tar && tar -xf /tmp/meta.tar -C /meta && cd /meta || exit 1
+	lines() { if [ -f "$1" ]; then wc -l <"$1" | tr -d " "; else echo 0; fi; }
+	echo "核验：审计 $(lines audit/audit.jsonl) 条，终端与升级审计 $(lines operations/audit/audit.jsonl) 条，任务 $(find operations/tasks -name "*.json" 2>/dev/null | wc -l | tr -d " ") 项"
+' "$name" || die "审计与任务记录无法解密，或内容不完整"
+
 if [ "$switch" = 0 ]; then
 	echo "演练完成，总用时 $(($(date +%s) - started)) 秒。卷 $volume 可用于切换，或确认后删除：docker volume rm $volume"
 	exit 0
@@ -71,7 +86,7 @@ fi
 
 old=$(get_env PG_VOLUME)
 say "停止写入"
-docker compose stop edge adapter identity zabbix-web zabbix-server backup postgres >/dev/null 2>&1
+docker compose stop edge operations adapter identity zabbix-web zabbix-server backup postgres >/dev/null 2>&1
 sed "s/^PG_VOLUME=.*/PG_VOLUME=$volume/" .env >.env.tmp && cat .env.tmp >.env && rm -f .env.tmp
 docker compose up -d --wait --wait-timeout 600
 say "服务已恢复"

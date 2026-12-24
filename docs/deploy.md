@@ -66,23 +66,59 @@ sudo docker compose restart
 
 ## 升级
 
-1. 阅读[发布记录](release.md)，确认是否涉及 Zabbix 版本变化。
-2. 立即备份并记下名称：
+已接入的设备不需要删除、重新注册或改动。以下命令在 `deploy` 目录执行。
+
+1. 阅读[发布记录](release.md)，并用最近的备份做一次[恢复演练](#恢复演练)。
+2. 更新代码，保留原有的 `.env`、`secrets/`、`certs/` 与 `config/`，把 `.env` 的 `LITEMON_VERSION` 改为新版本，然后构建。此时旧版本仍在运行：
 
    ```bash
-   sudo docker compose exec backup backup now
+   sudo docker compose build
    ```
 
-3. 更新代码，把 `.env` 的 `LITEMON_VERSION` 改为新版本，再 `docker compose build` 与 `docker compose up -d --wait`。旧版本镜像保留在本机，供回退使用。
+3. 记录当前的提交号、版本、数据库与探针类型：
 
-Zabbix 大版本升级前，先在预发布环境完整演练一次恢复。
+   ```bash
+   sudo scripts/upgrade.sh status
+   ```
+
+4. 备份，并导出升级前的核对清单：
+
+   ```bash
+   sudo scripts/upgrade.sh before
+   ```
+
+   备份目录中会增加数据库备份、加密的部署配置（含 `.env`、密钥、证书、镜像摘要与模板），以及设备、分组、告警规则、权限、AI 密钥、网关登记和历史抽样的清单。备份目录不能在代码仓库内。
+
+5. 升级：
+
+   ```bash
+   sudo docker compose up -d --wait
+   ```
+
+6. 与升级前的清单比较：
+
+   ```bash
+   sudo scripts/upgrade.sh after
+   ```
+
+   显示“一致”才算完成。发现丢失、重复或权限扩大时返回失败并列出不符之处，请停止发布并[回退](#回退)。刚升级完时历史抽样可能还没有新数据，等一两个采样周期再执行。
+
+重复执行第 4 至 6 步不会产生重复数据。旧版本镜像保留在本机，供回退使用。
 
 ## 回退
 
-**仅界面或接口异常**：把 `LITEMON_VERSION` 改回上一版本，只重建前端与适配层，数据库不受影响：
+**先停用新增功能**。终端与升级由单独的服务提供，停掉它不影响监控、告警和登录：
 
 ```bash
-sudo docker compose up -d --no-deps --no-build --wait edge adapter identity
+sudo docker compose stop operations
+```
+
+停用前，在“管理 › 版本”中查看状态为“已受理”“执行中”“待核验”的任务，与更新服务逐台核对。这些任务在更新服务中不会因为面板回退而停止。设备自身的版本回退由更新服务完成，与面板回退分别记录。
+
+**退回上一版本**。检出上一版本的代码，保留 `.env`、`secrets/`、`certs/` 与 `config/`，把 `LITEMON_VERSION` 改回，再执行下面的命令。1.2.0 没有改动数据库结构，可以直接退回 1.1.0，之后也可以再次升级：
+
+```bash
+sudo docker compose up -d --no-build --wait --remove-orphans
 ```
 
 **数据库已迁移**：检出升级前的代码，用升级前的备份恢复到独立卷并切换：
@@ -91,14 +127,14 @@ sudo docker compose up -d --no-deps --no-build --wait edge adapter identity
 sudo scripts/restore.sh litemon-20260101T000000Z --identity /media/offline/backup_identity --switch
 ```
 
-脚本先在独立卷中恢复并核验，成功后才停止服务和切换。故障卷原样保留，切回方法会显示在结尾。
+脚本先在独立卷中恢复并核验，成功后才停止服务和切换。故障卷原样保留，切回方法会显示在结尾。切换后用 `scripts/upgrade.sh after` 与升级前的清单核对差异。
 
 ## 备份
 
 每天 `BACKUP_TIME` 自动备份，用公钥加密，保留 `BACKUP_KEEP_DAYS` 天。每次生成三个文件：
 
 - `.dump.age`：数据库，含模板、权限、设备与历史。
-- `.meta.age`：部署配置、镜像摘要、审计日志、AI 接入与一键安装的登记信息。
+- `.meta.age`：部署配置、镜像摘要、审计日志、AI 接入与一键安装的登记信息，以及终端绑定、会话记录与升级任务。
 - `.sha256`：校验和。
 
 备份不含 `.env`、`secrets/` 和 `certs/`，请另行离线保存一份。26 小时内没有成功备份时，`backup` 服务显示为 `unhealthy`。
@@ -113,10 +149,10 @@ sudo scripts/restore.sh litemon-20260101T000000Z --identity /media/offline/backu
 
 把输出的用时与核验结果记入[测试记录](test-report.md#备份恢复记录)。没有实际恢复记录，不能声明达到恢复目标。
 
-整机损坏时，在新机器上放回代码、`.env`、`secrets/`、`certs/` 和备份目录，执行恢复命令。审计日志与 AI 接入信息从 `.meta.age` 取回：
+整机损坏时，在新机器上放回代码、`.env`、`secrets/`、`certs/` 和备份目录，执行恢复命令。审计日志、AI 接入信息、终端绑定与任务记录加上 `--files` 解到一个空目录，再放回对应的数据卷：
 
 ```bash
-age -d -i backup_identity litemon-20260101T000000Z.meta.age | tar -tf -
+sudo scripts/restore.sh litemon-20260101T000000Z --identity /media/offline/backup_identity --files /root/litemon-files
 ```
 
 ## 常见问题

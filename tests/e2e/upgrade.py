@@ -6,7 +6,8 @@
   python3 tests/e2e/upgrade.py --old 0cd66a1 --old-version 1.1.0
   python3 tests/e2e/upgrade.py ... --from deploy --seed seed110   用已有部署的配置，以及 seed110-pgdata 等数据卷的副本
 
-四种组合：旧面板与新面板，各同时接入旧采集器、新采集器和官方 Agent，全部使用真实程序。约 12 分钟。
+四种组合：旧面板与新面板，各同时接入旧采集器、新采集器和官方 Agent，全部使用真实程序。
+中途从加密备份恢复到独立数据卷并切换，再逐项比较。约 14 分钟。
 """
 import argparse
 import json
@@ -36,6 +37,8 @@ args = p.parse_args()
 work = pathlib.Path(tempfile.mkdtemp(prefix="litemon-rehearsal-"))
 site, backups = work / "site", work / "backup"
 deploy = site / "deploy"
+identity = work / "backup_identity"
+restored_volumes = []
 backups.mkdir()
 (work / "isolated.yaml").write_text(json.dumps({
     "services": {"gateway": {"networks": {"backend": {}, "collect": {"aliases": ["gw.rehearsal.test"]}}}},
@@ -103,9 +106,18 @@ def prepare():
                 shutil.copytree(src, deploy / n, dirs_exist_ok=True)
             elif src.exists():
                 shutil.copy2(src, deploy / n)
+        # 旧版本的部署没有这些文件，来源目录中的可能是新版本测试时留下的。
+        for n in ("config/operations.json", "config/releases.json"):
+            (deploy / n).unlink(missing_ok=True)
+        shutil.rmtree(deploy / "secrets/operations", ignore_errors=True)
         set_env(LITEMON_VERSION=args.old_version)
     else:
         run("scripts/setup.sh", "--backup-dir", backups, "--self-signed", "panel.test", cwd=deploy)
+    # 演练使用自己的备份密钥，才能验证恢复。
+    pair = run("docker", "run", "--rm", "--entrypoint", "age-keygen", f"litemon/backup:{args.new_version}").stdout
+    identity.write_text(pair)
+    identity.chmod(0o600)
+    set_env(BACKUP_RECIPIENT=re.search(r"age1[0-9a-z]+", pair)[0])
     (deploy / "secrets/registry/registry.json").write_text('{"devices":[]}\n')
     set_env(EDGE_BIND=ADDRESS, EDGE_PORT="9443", MANAGE_PORT="8188", COLLECT_BIND=ADDRESS, GATEWAY_BIND=ADDRESS, BACKUP_DIR=backups, PG_VOLUME=f"{PROJECT}-pgdata",
             COMPOSE_PROFILES="gateway", GATEWAYS="gw-01=演练网关", GATEWAY_ID="gw-01", PUBLIC_URL="", AGENT_SERVER="zabbix-server:10051",
@@ -127,6 +139,8 @@ def clean():
         found = run("docker", kind, "ls", "-q", "--filter", f"name={PROJECT}").stdout.split()
         if found:
             run("docker", kind, "rm", *found, check=False)
+    if restored_volumes:
+        run("docker", "volume", "rm", *restored_volumes, check=False)
 
 
 prepare()
@@ -207,6 +221,10 @@ def script(*cmd, **kw):
     return run("scripts/upgrade.sh", *cmd, cwd=deploy, check=False, **kw)
 
 
+def script_restore(*cmd):
+    return run("scripts/restore.sh", *cmd, cwd=deploy, check=False)
+
+
 def compared(label):
     """升级后逐项比较。设备需要一两个周期才会有新上报，期间重试。"""
     out, took = None, time.monotonic()
@@ -258,7 +276,9 @@ try:
     seen = {k: (n["probe"], n["probeVersion"]) for k, n in mine(ad).items()}
     r.check("旧采集器显示版本未知，新采集器与 Agent 显示实际版本",
             seen["re-old"] == ("collector", None) and seen["re-new"] == ("collector", args.new_version) and seen["re-agent"][0] == "agent" and seen["re-agent"][1], seen)
-    r.check("原 MCP 密钥的工具与结果不变", original_calls(key) == before, len(before["tools"]))
+    now = original_calls(key)
+    added = [t for t in now["tools"] if t not in before["tools"]]
+    r.check("原 MCP 密钥的工具与结果不变，只多出两个只读工具", {**now, "tools": before["tools"]} == before and set(before["tools"]) <= set(now["tools"]) and added == ["get_device_status", "check_upgrade_readiness"], added)
     code, ops = ad.get("/operations/devices")
     states = {d["id"]: (d["terminal"]["state"], d["terminal"]["access"], d["update"]["state"]) for d in ops["items"] if d["id"] in MINE}
     r.check("旧设备无需重新注册即可看到终端与升级条件", code == 200 and set(states.values()) == {("unknown", "no_grant", "needs_migration")}, states)
@@ -270,6 +290,16 @@ try:
     compared("第二次升级")
     state = json.loads(compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "sh", "-v", "operations:/o:ro", "backup", "-c", "cat /o/devices.json").stdout)
     r.check("迁移只执行一次，没有重复记录", len(state["migrations"]) == state["schema"] and len(ad.get("/operations/devices")[1]["items"]) == total, state["migrations"])
+
+    compose("exec", "-T", "backup", "backup", "now")
+    name = sorted(backups.glob("litemon-2*.sha256"))[-1].stem
+    out = script_restore(name, "--identity", identity, "--files", work / "restored", "--switch")
+    text = out.stdout + out.stderr
+    restored_volumes.extend(re.findall(r"独立卷 (\S+) 已就绪", text))
+    r.check("加密备份在独立数据卷中恢复并切换", out.returncode == 0 and "服务已恢复" in text, "；".join(line for line in text.splitlines() if "核验" in line) or text[-300:])
+    records = json.loads((work / "restored/operations/devices.json").read_text())
+    r.check("审计、密钥摘要与设备能力记录可以取回", records == state and (work / "restored/audit/audit.jsonl").stat().st_size > 0 and (work / "restored/assist/assist.json").exists())
+    compared("从备份恢复后")
 
     compose("stop", "operations")
     code, body = ad.get("/operations/devices")

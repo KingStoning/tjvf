@@ -182,88 +182,6 @@
 				"offsetPx": 0
 			}
 		],
-		"768x1024-dark": [
-			{
-				"name": "顶栏",
-				"offsetPx": 0
-			},
-			{
-				"name": "概览标题",
-				"offsetPx": 1
-			},
-			{
-				"name": "概览卡片区",
-				"offsetPx": 1
-			},
-			{
-				"name": "筛选区",
-				"offsetPx": 1
-			},
-			{
-				"name": "设备列表",
-				"offsetPx": 1
-			},
-			{
-				"name": "概览：总数",
-				"diffPercent": 0.197,
-				"maskedPercent": 7.5,
-				"offsetPx": 0
-			},
-			{
-				"name": "概览：在线",
-				"diffPercent": 0,
-				"maskedPercent": 28.3,
-				"offsetPx": 0
-			},
-			{
-				"name": "概览：失联",
-				"diffPercent": 0.085,
-				"maskedPercent": 6.6,
-				"offsetPx": 0
-			},
-			{
-				"name": "概览：网络",
-				"diffPercent": 0,
-				"maskedPercent": 69.3,
-				"offsetPx": 0
-			},
-			{
-				"name": "筛选与排序",
-				"diffPercent": 0,
-				"maskedPercent": 23.5,
-				"offsetPx": 0
-			},
-			{
-				"name": "正常卡片 1",
-				"diffPercent": 0.025,
-				"maskedPercent": 29.1,
-				"offsetPx": 0
-			},
-			{
-				"name": "正常卡片 2",
-				"diffPercent": 0.068,
-				"maskedPercent": 29.3,
-				"offsetPx": 0
-			},
-			{
-				"name": "正常卡片 3",
-				"diffPercent": 0.065,
-				"maskedPercent": 29.2,
-				"offsetPx": 0
-			},
-			{
-				"name": "正常卡片 4",
-				"diffPercent": 0.049,
-				"maskedPercent": 29.3,
-				"offsetPx": 0
-			},
-			{
-				"name": "失联卡片",
-				"diffPercent": 0,
-				"maskedPercent": 10.8,
-				"offsetPx": 0
-			}
-		],
 		"768x1024-light": [
 			{
 				"name": "顶栏",
@@ -346,7 +264,89 @@
 				"offsetPx": 0
 			}
 		],
-		"1440x900-light": [
+		"768x1024-dark": [
+			{
+				"name": "顶栏",
+				"offsetPx": 0
+			},
+			{
+				"name": "概览标题",
+				"offsetPx": 1
+			},
+			{
+				"name": "概览卡片区",
+				"offsetPx": 1
+			},
+			{
+				"name": "筛选区",
+				"offsetPx": 1
+			},
+			{
+				"name": "设备列表",
+				"offsetPx": 1
+			},
+			{
+				"name": "概览：总数",
+				"diffPercent": 0.197,
+				"maskedPercent": 7.5,
+				"offsetPx": 0
+			},
+			{
+				"name": "概览：在线",
+				"diffPercent": 0,
+				"maskedPercent": 28.3,
+				"offsetPx": 0
+			},
+			{
+				"name": "概览：失联",
+				"diffPercent": 0.085,
+				"maskedPercent": 6.6,
+				"offsetPx": 0
+			},
+			{
+				"name": "概览：网络",
+				"diffPercent": 0,
+				"maskedPercent": 69.3,
+				"offsetPx": 0
+			},
+			{
+				"name": "筛选与排序",
+				"diffPercent": 0,
+				"maskedPercent": 23.5,
+				"offsetPx": 0
+			},
+			{
+				"name": "正常卡片 1",
+				"diffPercent": 0.025,
+				"maskedPercent": 29.1,
+				"offsetPx": 0
+			},
+			{
+				"name": "正常卡片 2",
+				"diffPercent": 0.068,
+				"maskedPercent": 29.3,
+				"offsetPx": 0
+			},
+			{
+				"name": "正常卡片 3",
+				"diffPercent": 0.065,
+				"maskedPercent": 29.2,
+				"offsetPx": 0
+			},
+			{
+				"name": "正常卡片 4",
+				"diffPercent": 0.049,
+				"maskedPercent": 29.3,
+				"offsetPx": 0
+			},
+			{
+				"name": "失联卡片",
+				"diffPercent": 0,
+				"maskedPercent": 10.8,
+				"offsetPx": 0
+			}
+		],
+		"1440x900-dark": [
 			{
 				"name": "顶栏",
 				"offsetPx": 0
@@ -381,7 +381,7 @@
 			},
 			{
 				"name": "概览：失联",
-				"diffPercent": 0.131,
+				"diffPercent": 0.117,
 				"maskedPercent": 9.1,
 				"offsetPx": 0
 			},
@@ -428,7 +428,7 @@
 				"offsetPx": 0
 			}
 		],
-		"1440x900-dark": [
+		"1440x900-light": [
 			{
 				"name": "顶栏",
 				"offsetPx": 0
@@ -463,7 +463,7 @@
 			},
 			{
 				"name": "概览：失联",
-				"diffPercent": 0.117,
+				"diffPercent": 0.131,
 				"maskedPercent": 9.1,
 				"offsetPx": 0
 			},
