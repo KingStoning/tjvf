@@ -6,6 +6,7 @@
   python3 tests/compat/userspace.py --report docs/evidence/collector-userspace.json [--zig zig程序]
 
 指令集部分用 qemu-user 执行发布产物，指定 --zig 时另外交叉编译并执行单元测试，以覆盖 32 位与软浮点的运算。
+对没有构建目标的架构只编译并执行单元测试，说明源码能否移植，不代表提供该架构的产物。
 容器部分在 Alpine、OpenWrt 与 Buildroot 构建的用户空间中执行采集器和安装检查，记录 libc、启动环境与可用指标。
 
 两部分都使用宿主机的内核，只能证明指令集与用户空间，不能证明目标内核或硬件可用。
@@ -35,6 +36,13 @@ EMULATED = (
     ("armv7a-hard-cortex-a9", "armv7a-hard", "qemu-arm", "cortex-a9", "ARMv7-A", ("arm-linux-musleabihf", "cortex_a5")),
     ("aarch64-cortex-a53", "aarch64", "qemu-aarch64", "cortex-a53", "AArch64", ("aarch64-linux-musl", None)),
     ("x86_64-native", "x86_64", None, platform.machine(), "x86_64", ("x86_64-linux-musl", None)),
+)
+# 没有构建目标的架构：名称、指令集、qemu 程序、交叉编译目标
+SOURCE_ONLY = (
+    ("source-i686", "i686", "qemu-i386", "x86-linux-musl"),
+    ("source-mips-be", "MIPS32", "qemu-mips", "mips-linux-musleabi"),
+    ("source-mips-le", "MIPS32", "qemu-mipsel", "mipsel-linux-musleabi"),
+    ("source-rv64", "RV64", "qemu-riscv64", "riscv64-linux-musl"),
 )
 CONTAINERS = (
     ("alpine", "alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"),
@@ -149,6 +157,22 @@ def emulated(report, zig, work):
                                   "result": "fail" if problems else "pass", "problems": problems})
 
 
+def source_only(report, zig, work):
+    for name, isa, qemu, target in SOURCE_ONLY:
+        if not zig or not shutil.which(qemu):
+            report["not_run"].append({"case": name, "reason": "没有指定 --zig" if not zig else f"缺少 {qemu}"})
+            continue
+        program, problem = unit_tests(zig, target, None, work)
+        seen, problems = {"kernel": platform.release(), "metrics": []}, [problem] if problem else []
+        if not problem:
+            result = run(qemu, program, cwd=ROOT / "collector/tests")
+            seen.update(elf(program.read_bytes()), unit_tests=result.stdout.strip())
+            if result.returncode:
+                problems.append("单元测试失败：" + result.stderr.strip()[-600:])
+        report["results"].append({"case": name, "test": "source-test", "arch": "not-applicable", "specified": {"cpu": isa, "target": target}, "observed": seen,
+                                  "sha256": "not-applicable", "result": "fail" if problems else "pass", "problems": problems})
+
+
 def containers(report):
     if not shutil.which("docker") or run("docker", "info").returncode:
         report["not_run"] += [{"case": name, "reason": "Docker 不可用"} for name, _ in CONTAINERS]
@@ -203,11 +227,12 @@ def main():
               "installer_sha256": hashlib.sha256((ROOT / "deploy/install/install-on-device.sh").read_bytes()).hexdigest(), "results": [], "not_run": []}
     with tempfile.TemporaryDirectory() as tmp:
         emulated(report, args.zig, pathlib.Path(tmp))
+        source_only(report, args.zig, pathlib.Path(tmp))
     containers(report)
     for r in report["results"]:
         seen = r["observed"]
         detail = seen.get("unit_tests") or seen.get("autostart", "")
-        print(f"{'通过' if r['result'] == 'pass' else '失败'}  {r['case']}  指标 {'、'.join(seen['metrics'])}  {detail}")
+        print(f"{'通过' if r['result'] == 'pass' else '失败'}  {r['case']}  指标 {'、'.join(seen['metrics']) or '（只执行单元测试）'}  {detail}")
         for problem in r["problems"]:
             print("      " + problem)
     for r in report["not_run"]:
