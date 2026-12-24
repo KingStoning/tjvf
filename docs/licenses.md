@@ -9,7 +9,7 @@
 | `adapter/`、`collector/gateway/` | Go 标准库 | BSD-3-Clause | 没有第三方依赖 |
 | `collector/` | musl（静态链接） | MIT | 发布二进制时随附 musl 版权声明 |
 | Zabbix 7.0 | 官方镜像 | AGPL-3.0 | 不修改源码与数据库结构，只经 API 与 trapper 协议通信 |
-| PostgreSQL、nginx、age | 官方镜像与发行版软件包 | PostgreSQL、BSD-2-Clause、BSD-3-Clause | 原样使用 |
+| PostgreSQL、nginx、age | 官方镜像与 Alpine 软件包 | PostgreSQL、BSD-2-Clause、BSD-3-Clause | 原样使用 |
 
 ## 商标
 

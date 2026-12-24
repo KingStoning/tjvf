@@ -20,7 +20,7 @@ p.add_argument("--image", required=True)
 p.add_argument("--docker-arg", action="append", default=[], help="传给 docker run 的额外参数，例如代理设置")
 args = p.parse_args()
 r = Report()
-run = time.strftime("%H%M%S")
+run = time.strftime("ai%H%M%S")
 box = f"litemon-e2e-{run}"
 ad = admin()
 groups = {g["name"]: g["id"] for g in ad.get("/session")[1]["groups"]}

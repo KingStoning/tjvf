@@ -8,10 +8,16 @@ RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm run build
 
-FROM nginxinc/nginx-unprivileged:stable-alpine3.24@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+# 使用发行版的 nginx，安全修复随构建更新。实际版本记录在物料清单中。
+RUN apk upgrade --no-cache && apk add --no-cache 'nginx~1.30'
 COPY deploy/edge/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/edge/security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=build /src/dist /usr/share/nginx/html
 COPY --chmod=755 deploy/install/install.sh deploy/install/install-on-device.sh collector/init/litemon-collector.init /usr/share/nginx/install/
 COPY web/LICENSE web/NOTICE web/MODIFICATIONS.md /usr/share/licenses/litemon-web/
 EXPOSE 8443
+# 不使用特权用户，配置与静态文件均为只读。
+USER nginx
+STOPSIGNAL SIGQUIT
+CMD ["nginx", "-e", "/dev/stderr", "-g", "daemon off;"]

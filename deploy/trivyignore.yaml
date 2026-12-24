@@ -1,1 +1,128 @@
-vulnerabilities: []
+# 已评估、在本部署中无法利用的漏洞。只用于外部镜像，到期后扫描会重新报告，须重新评估。
+# 新增条目必须写明理由与到期日。优先升级，不能升级时才登记。
+vulnerabilities:
+  # 官方数据库与 Zabbix 镜像中的 BusyBox。问题在 wget 的 FTP 续传，容器内没有任何脚本使用该功能。
+  - id: CVE-2026-124747
+    statement: 只影响 BusyBox wget 的 FTP 续传，容器内不使用
+    expired_at: 2027-03-31
+  # 官方数据库镜像的 gosu 只在启动时切换用户后即退出，不联网，不处理 TLS、网址或外部输入。
+  - id: CVE-2025-61726
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2025-61729
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2025-68121
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-111943
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-25679
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-27145
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-32280
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-32281
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-32283
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-33811
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-33814
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-33818
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-39820
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-39821
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-39822
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-39836
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-42499
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-42504
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-56853
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-56858
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-56859
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-56860
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-56862
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-78667
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-78669
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-97031
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-97044
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-97048
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-97049
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31
+  - id: CVE-2026-97053
+    paths: [usr/local/bin/gosu]
+    statement: gosu 只在启动时切换用户，不联网，不处理外部输入
+    expired_at: 2027-03-31

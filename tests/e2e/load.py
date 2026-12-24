@@ -6,6 +6,7 @@
 预热 2 分钟的样本不计入。需要以 root 在部署主机上运行，用于读取容器内存峰值。
 """
 import argparse
+import atexit
 import json
 import pathlib
 import random
@@ -34,6 +35,14 @@ for name, part in (("旧固件", ids[: args.devices * 6 // 10]), ("新固件", i
 stop = threading.Event()
 phase = {i: rng.random() * 60 for i in ids}
 write_errors = []
+
+
+@atexit.register
+def cleanup():
+    """中途停止时也撤销测试设备，避免影响其他验收。"""
+    stop.set()
+    for i in ids:
+        ad.post(f"/admin/devices/{i}/revoke", {"reason": "测试结束"})
 
 
 def feed():
@@ -151,6 +160,4 @@ r.check("列表 P95 不超过 500 ms", result["latencyMs"]["list"]["p95"] <= 500
 r.check("错误率低于 0.5%", rate < 0.5)
 r.check("采样写入没有失败", not write_errors, write_errors[:2] or "")
 r.check("预热后全部设备保持正常", online_low == args.devices, f"最低 {online_low}")
-for i in ids:
-    ad.post(f"/admin/devices/{i}/revoke", {"reason": "测试结束"})
 r.finish()

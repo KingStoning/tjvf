@@ -23,7 +23,7 @@ x-database: &database
 services:
   postgres:
     <<: *hardening
-    image: postgres:16.16-alpine3.24@sha256:42914b05f8e415ea80eb523e0e969468b03c9275dbe9de3fe7d465d2b0f3b7c9
+    image: postgres:16.16-alpine3.25@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     command: [postgres, -c, shared_buffers=256MB, -c, effective_cache_size=768MB, -c, work_mem=8MB, -c, max_connections=150, -c, log_min_duration_statement=1000]
     environment:
       POSTGRES_USER: zabbix
