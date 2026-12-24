@@ -1,0 +1,311 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: 36b6273270d54ba4ab6bf9f2c257e44d
+      name: 轻量监控
+  templates:
+    - uuid: 1c3d88668fe34ec7a8134d4e89b4e0e3
+      template: 'LiteMon Linux Agent'
+      name: '轻量监控 Linux Agent'
+      description: |
+        官方 Zabbix Agent 7.0 主动模式。只使用内置只读键，不使用 system.run。
+        模板版本：1.0.0
+      groups:
+        - name: 轻量监控
+      items:
+        - uuid: c07c16a0436f41069090314fa61955a5
+          name: 心跳
+          type: ZABBIX_ACTIVE
+          key: agent.ping
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: '0'
+          tags:
+            - tag: metric
+              value: heartbeat
+          triggers:
+            - uuid: 24844e19113f46e793e6cf9ebefe4d1c
+              expression: 'nodata(/LiteMon Linux Agent/agent.ping,{$LOST.AFTER})=1 and last(/LiteMon Linux Agent/agent.ping)>=0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'count(/LiteMon Linux Agent/agent.ping,{$RECOVER.WINDOW})>=2'
+              name: 设备失联
+              event_name: '设备失联：{HOST.NAME}'
+              priority: HIGH
+              description: '超过 3 个采样周期没有有效心跳。连续收到两次正常心跳后恢复。从未上报过的设备不触发。'
+              tags:
+                - tag: event
+                  value: device_lost
+                - tag: node
+                  value: '{HOST.HOST}'
+        - uuid: c6dfc4ca1e574c3b852db44eccc7a765
+          name: 'CPU 使用率'
+          type: CALCULATED
+          key: lm.cpu.pct
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          units: '%'
+          params: '100-avg(//system.cpu.util[,idle,avg1],{$CPU.WINDOW})-avg(//system.cpu.util[,iowait,avg1],{$CPU.WINDOW})'
+          description: '空闲含 idle 与 iowait。取时间窗平均，窗口内没有样本时本项报错而不写入，避免失联后产生虚构数据点。'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, Math.max(0, Number(value)));'
+          tags:
+            - tag: metric
+              value: cpu_pct
+        - uuid: 8054e4ad70154de59d0bc360200ec41e
+          name: 数据盘普通用户可用空间
+          type: DEPENDENT
+          key: lm.disk.avail
+          delay: '0'
+          history: 7d
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.[?(@.fsname=="{$DISK.MOUNT}")].bytes.free.first()'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: vfs.fs.get
+          tags:
+            - tag: interval
+              value: '300'
+            - tag: metric
+              value: disk_avail
+        - uuid: 05b8f3e0a8a440618f9744316585b8f0
+          name: 数据盘挂载点
+          type: DEPENDENT
+          key: lm.disk.mount
+          delay: '0'
+          history: 7d
+          value_type: CHAR
+          trends: '0'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.[?(@.fsname=="{$DISK.MOUNT}")].fsname.first()'
+              error_handler: DISCARD_VALUE
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: vfs.fs.get
+          tags:
+            - tag: metric
+              value: disk_mount
+        - uuid: b216bfda360f4c2da29aa7aba3fd7308
+          name: 数据盘使用率
+          type: DEPENDENT
+          key: lm.disk.pct
+          delay: '0'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          units: '%'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.[?(@.fsname=="{$DISK.MOUNT}")].bytes.pused.first()'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: vfs.fs.get
+          tags:
+            - tag: interval
+              value: '300'
+            - tag: metric
+              value: disk_pct
+          triggers:
+            - uuid: 7dc90c4f0d874ec5b22f6be976af92bb
+              expression: 'min(/LiteMon Linux Agent/lm.disk.pct,#2)>={$DISK.HIGH} and count(/LiteMon Linux Agent/lm.disk.pct,#2)>=2'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'max(/LiteMon Linux Agent/lm.disk.pct,#2)<{$DISK.RECOVER}'
+              name: 数据盘空间不足
+              event_name: '数据盘空间不足：{HOST.NAME}'
+              priority: AVERAGE
+              description: 数据分区使用率连续两次达到阈值。连续两次低于恢复阈值后恢复。
+              tags:
+                - tag: event
+                  value: disk_full
+                - tag: node
+                  value: '{HOST.HOST}'
+        - uuid: 62da8a1e2f814b5499f9fd1af5d5e0d1
+          name: 数据盘状态
+          type: DEPENDENT
+          key: lm.disk.state
+          delay: '0'
+          history: 7d
+          trends: '0'
+          valuemap:
+            name: 数据盘状态
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.[?(@.fsname=="{$DISK.MOUNT}")].options.first()'
+              error_handler: CUSTOM_VALUE
+              error_handler_params: missing
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  if (value === 'missing') return 2;
+                  return value.split(',').indexOf('ro') >= 0 ? 1 : 0;
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: vfs.fs.get
+          tags:
+            - tag: metric
+              value: disk_state
+        - uuid: 576d1592ca744df6ab79cbfccd15c075
+          name: 最近上报（每小时留痕）
+          type: DEPENDENT
+          key: lm.last_report
+          delay: '0'
+          history: 365d
+          trends: '0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: agent.ping
+          tags:
+            - tag: metric
+              value: last_report
+        - uuid: 26170c6bc6b24511bcca3b9948270e0f
+          name: 下行速率
+          type: ZABBIX_ACTIVE
+          key: 'net.if.in[{$NET.IF}]'
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: 90d
+          units: bps
+          preprocessing:
+            - type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+            - type: MULTIPLIER
+              parameters:
+                - '8'
+          tags:
+            - tag: metric
+              value: net_rx
+        - uuid: d48de5e14bae4d57b700feb69d545192
+          name: 上行速率
+          type: ZABBIX_ACTIVE
+          key: 'net.if.out[{$NET.IF}]'
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: 90d
+          units: bps
+          preprocessing:
+            - type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+            - type: MULTIPLIER
+              parameters:
+                - '8'
+          tags:
+            - tag: metric
+              value: net_tx
+        - uuid: 8ceea74c8cd84638902e7f5f52370180
+          name: 'CPU 空闲（原始）'
+          type: ZABBIX_ACTIVE
+          key: 'system.cpu.util[,idle,avg1]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          units: '%'
+        - uuid: 1369c9fd6cac43fa865c9a7cf4cbf7c2
+          name: 'CPU iowait（原始）'
+          type: ZABBIX_ACTIVE
+          key: 'system.cpu.util[,iowait,avg1]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          units: '%'
+        - uuid: 11031c85c55a4dd2a481dc1015b9b594
+          name: 运行时间
+          type: ZABBIX_ACTIVE
+          key: system.uptime
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: '0'
+          units: uptime
+          tags:
+            - tag: metric
+              value: uptime
+        - uuid: 8cf1414646ea4005b695f1e66c2a612e
+          name: 文件系统（原始）
+          type: ZABBIX_ACTIVE
+          key: vfs.fs.get
+          delay: '{$DISK.INTERVAL}'
+          history: '0'
+          value_type: TEXT
+          trends: '0'
+        - uuid: 7c99555a86ae467b993ae309a861dc53
+          name: 内存使用率
+          type: ZABBIX_ACTIVE
+          key: 'vm.memory.size[pavailable]'
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          units: '%'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'return 100 - Number(value);'
+          tags:
+            - tag: metric
+              value: mem_pct
+      tags:
+        - tag: interval
+          value: '60'
+        - tag: source
+          value: agent
+      macros:
+        - macro: '{$CPU.WINDOW}'
+          value: 90s
+          description: 'CPU 平均窗口，需大于一个采样周期。'
+        - macro: '{$DISK.HIGH}'
+          value: '95'
+          description: 数据盘告警阈值（%）
+        - macro: '{$DISK.INTERVAL}'
+          value: 5m
+          description: '数据盘采样周期。修改时同步修改模板中数据盘监控项的 interval 标签。'
+        - macro: '{$DISK.MOUNT}'
+          value: /
+          description: 数据分区挂载点
+        - macro: '{$DISK.RECOVER}'
+          value: '90'
+          description: 数据盘恢复阈值（%）
+        - macro: '{$INTERVAL}'
+          value: 60s
+          description: '采样周期。修改时同步修改主机标签 interval 与 {$LOST.AFTER}。'
+        - macro: '{$LOST.AFTER}'
+          value: 180s
+          description: '失联阈值，等于 3 个采样周期。修改采样周期时同步修改主机标签 interval。'
+        - macro: '{$NET.IF}'
+          value: eth0
+          description: 业务网卡名
+        - macro: '{$RECOVER.WINDOW}'
+          value: 150s
+          description: '恢复判定窗口，窗口内至少两次心跳。约等于 2.5 个采样周期。'
+      valuemaps:
+        - uuid: 23e81b813eac4e40bc396e22ceca816d
+          name: 数据盘状态
+          mappings:
+            - value: '0'
+              newvalue: 正常
+            - value: '1'
+              newvalue: 只读
+            - value: '2'
+              newvalue: 挂载点缺失
+            - value: '3'
+              newvalue: 读取失败

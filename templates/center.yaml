@@ -1,0 +1,37 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: 36b6273270d54ba4ab6bf9f2c257e44d
+      name: 轻量监控
+  templates:
+    - uuid: 6460b666411a438995b0b97710f05b04
+      template: 'LiteMon Center'
+      name: '轻量监控 中心端'
+      description: |
+        Zabbix Server 自身心跳。停止更新时适配层把所有设备标为“采集异常”，而不是批量失联。
+        模板版本：1.0.0
+      groups:
+        - name: 轻量监控
+      items:
+        - uuid: 1c0f762e01b54351a86f804267389d9b
+          name: '延迟超过 10 分钟的监控项数'
+          type: INTERNAL
+          key: 'zabbix[queue,10m]'
+          history: 7d
+          trends: 90d
+        - uuid: edb669d83f254534aee61e5ac7cb6f66
+          name: 'Server 运行时间'
+          type: INTERNAL
+          key: 'zabbix[uptime]'
+          delay: 30s
+          history: 7d
+          trends: '0'
+          units: uptime
+          tags:
+            - tag: metric
+              value: heartbeat
+      tags:
+        - tag: interval
+          value: '30'
+        - tag: role
+          value: center

@@ -1,0 +1,407 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: 36b6273270d54ba4ab6bf9f2c257e44d
+      name: 轻量监控
+  templates:
+    - uuid: 39bdfa1ef769445a84b0c2b12082c467
+      template: 'LiteMon SNMPv3'
+      name: '轻量监控 SNMPv3 只读'
+      description: |
+        轮询设备已有的 SNMPv3 只读接口（net-snmp / UCD-SNMP-MIB、IF-MIB）。仅限 authPriv，不用于 v1/v2c 明文协议。
+        模板版本：1.0.0
+      groups:
+        - name: 轻量监控
+      items:
+        - uuid: 535929d86a604688b66cb9ef5d576849
+          name: 'CPU 使用率'
+          type: CALCULATED
+          key: lm.cpu.pct
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          units: '%'
+          params: '100*(1-(avg(//lm.snmp.cpu[idle],{$CPU.WINDOW})+avg(//lm.snmp.cpu[wait],{$CPU.WINDOW}))/(avg(//lm.snmp.cpu[user],{$CPU.WINDOW})+avg(//lm.snmp.cpu[nice],{$CPU.WINDOW})+avg(//lm.snmp.cpu[system],{$CPU.WINDOW})+avg(//lm.snmp.cpu[idle],{$CPU.WINDOW})+avg(//lm.snmp.cpu[wait],{$CPU.WINDOW})+avg(//lm.snmp.cpu[irq],{$CPU.WINDOW})+avg(//lm.snmp.cpu[softirq],{$CPU.WINDOW})))'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, Math.max(0, Number(value)));'
+          tags:
+            - tag: metric
+              value: cpu_pct
+        - uuid: b34e83b9b1684e4fae93bb0547a570b0
+          name: 数据盘普通用户可用空间
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.9.1.7.{$SNMP.DISK.INDEX}]'
+          key: lm.disk.avail
+          delay: '{$DISK.INTERVAL}'
+          history: 7d
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          tags:
+            - tag: interval
+              value: '300'
+            - tag: metric
+              value: disk_avail
+        - uuid: d34585041fd84b27b6bb59e9ced949da
+          name: 数据盘挂载点
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.9.1.2.{$SNMP.DISK.INDEX}]'
+          key: lm.disk.mount
+          delay: '{$DISK.INTERVAL}'
+          history: 7d
+          value_type: CHAR
+          trends: '0'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: disk_mount
+        - uuid: cdf7dc8bdb204353b176ea139d52b704
+          name: 数据盘使用率
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.9.1.9.{$SNMP.DISK.INDEX}]'
+          key: lm.disk.pct
+          delay: '{$DISK.INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          units: '%'
+          tags:
+            - tag: interval
+              value: '300'
+            - tag: metric
+              value: disk_pct
+          triggers:
+            - uuid: 515e8be09fa94fed89f870f72d21237d
+              expression: 'min(/LiteMon SNMPv3/lm.disk.pct,#2)>={$DISK.HIGH} and count(/LiteMon SNMPv3/lm.disk.pct,#2)>=2'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'max(/LiteMon SNMPv3/lm.disk.pct,#2)<{$DISK.RECOVER}'
+              name: 数据盘空间不足
+              event_name: '数据盘空间不足：{HOST.NAME}'
+              priority: AVERAGE
+              description: 数据分区使用率连续两次达到阈值。连续两次低于恢复阈值后恢复。
+              tags:
+                - tag: event
+                  value: disk_full
+                - tag: node
+                  value: '{HOST.HOST}'
+        - uuid: 44c867c30bce408fab8c9909a0c48335
+          name: 最近上报（每小时留痕）
+          type: DEPENDENT
+          key: lm.last_report
+          delay: '0'
+          history: 365d
+          trends: '0'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'return 1;'
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: lm.snmp.uptime
+          tags:
+            - tag: metric
+              value: last_report
+        - uuid: 798a22e3858d4e89b6b484ab88d47075
+          name: 内存为估算值
+          type: DEPENDENT
+          key: lm.mem.estimated
+          delay: '0'
+          history: 7d
+          trends: '0'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'return 1;'
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: 'lm.snmp.mem[total]'
+          tags:
+            - tag: metric
+              value: mem_estimated
+        - uuid: e65e46ddfa234d5daef8d08979ff8efd
+          name: 内存使用率
+          type: CALCULATED
+          key: lm.mem.pct
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          units: '%'
+          params: '100*(1-(avg(//lm.snmp.mem[free],{$CPU.WINDOW})+avg(//lm.snmp.mem[buffer],{$CPU.WINDOW})+avg(//lm.snmp.mem[cached],{$CPU.WINDOW}))/avg(//lm.snmp.mem[total],{$CPU.WINDOW}))'
+          description: 'SNMP 不提供 MemAvailable，按 Free、Buffers、Cached 合计估算可用量并限制在总量以内。'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, Math.max(0, Number(value)));'
+          tags:
+            - tag: metric
+              value: mem_pct
+        - uuid: 93fc1db59cd84cd49bb4105526529edb
+          name: 下行速率
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.2.1.31.1.1.1.6.{$SNMP.IF.INDEX}]'
+          key: lm.net.rx
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: 90d
+          units: bps
+          preprocessing:
+            - type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+            - type: MULTIPLIER
+              parameters:
+                - '8'
+          tags:
+            - tag: metric
+              value: net_rx
+        - uuid: 59b1abbdcb7f459f9a137457adcff075
+          name: 上行速率
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.2.1.31.1.1.1.10.{$SNMP.IF.INDEX}]'
+          key: lm.net.tx
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: 90d
+          units: bps
+          preprocessing:
+            - type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+            - type: MULTIPLIER
+              parameters:
+                - '8'
+          tags:
+            - tag: metric
+              value: net_tx
+        - uuid: a0c07f7c1577404fad3cd84a9c8763ca
+          name: 'CPU idle（原始）'
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.11.53.0]'
+          key: 'lm.snmp.cpu[idle]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          preprocessing:
+            - type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+        - uuid: 4fba754d3b1847ebbec23dff34a4a6de
+          name: 'CPU irq（原始）'
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.11.56.0]'
+          key: 'lm.snmp.cpu[irq]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          preprocessing:
+            - type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+        - uuid: f3b6de5d05aa4b5bb14b518dec60106f
+          name: 'CPU nice（原始）'
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.11.51.0]'
+          key: 'lm.snmp.cpu[nice]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          preprocessing:
+            - type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+        - uuid: 3651809b707b4ee9be5577f1a937cfae
+          name: 'CPU softirq（原始）'
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.11.61.0]'
+          key: 'lm.snmp.cpu[softirq]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          preprocessing:
+            - type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+        - uuid: 3698ca2dac574966b2b90bd589aa4ca8
+          name: 'CPU system（原始）'
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.11.52.0]'
+          key: 'lm.snmp.cpu[system]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          preprocessing:
+            - type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+        - uuid: f5cb18a7b86a451683ec4ac10e81849f
+          name: 'CPU user（原始）'
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.11.50.0]'
+          key: 'lm.snmp.cpu[user]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          preprocessing:
+            - type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+        - uuid: 3029dc7f645c49dcb9f322773626d463
+          name: 'CPU wait（原始）'
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.11.54.0]'
+          key: 'lm.snmp.cpu[wait]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          preprocessing:
+            - type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+        - uuid: 7aae6d1981f14b659826b09766d84bc5
+          name: '内存 Buffers（原始）'
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.4.14.0]'
+          key: 'lm.snmp.mem[buffer]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+        - uuid: aab8bc7d36284c88b3d84c09b96fa65b
+          name: '内存 Cached（原始）'
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.4.15.0]'
+          key: 'lm.snmp.mem[cached]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+        - uuid: 6e5eefb8bf6d4d5cadc29125453012bc
+          name: 内存空闲（原始）
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.4.6.0]'
+          key: 'lm.snmp.mem[free]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+        - uuid: b1f071dabf82464a9da7ec1ecf55454b
+          name: 内存总量（原始）
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.4.5.0]'
+          key: 'lm.snmp.mem[total]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+        - uuid: 4086931179cb4348821479b93d1a0d01
+          name: 心跳
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.2.1.1.3.0]'
+          key: lm.snmp.uptime
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: '0'
+          tags:
+            - tag: metric
+              value: heartbeat
+          triggers:
+            - uuid: a27fbd613970490ba5503d110d45c01e
+              expression: 'nodata(/LiteMon SNMPv3/lm.snmp.uptime,{$LOST.AFTER})=1 and last(/LiteMon SNMPv3/lm.snmp.uptime)>=0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'count(/LiteMon SNMPv3/lm.snmp.uptime,{$RECOVER.WINDOW})>=2'
+              name: 设备失联
+              event_name: '设备失联：{HOST.NAME}'
+              priority: HIGH
+              description: '超过 3 个采样周期没有有效心跳。连续收到两次正常心跳后恢复。从未上报过的设备不触发。'
+              tags:
+                - tag: event
+                  value: device_lost
+                - tag: node
+                  value: '{HOST.HOST}'
+        - uuid: a0d6d8c25cb642b98e1f8bee6c66528b
+          name: 运行时间
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.2.1.25.1.1.0]'
+          key: lm.uptime
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: '0'
+          units: uptime
+          description: 'hrSystemUptime，系统启动时长。sysUpTime 是 snmpd 自身的运行时间，仅用作心跳。'
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '0.01'
+          tags:
+            - tag: metric
+              value: uptime
+      tags:
+        - tag: interval
+          value: '60'
+        - tag: source
+          value: snmpv3
+      macros:
+        - macro: '{$CPU.WINDOW}'
+          value: 150s
+          description: 'CPU 平均窗口'
+        - macro: '{$DISK.HIGH}'
+          value: '95'
+          description: 数据盘告警阈值（%）
+        - macro: '{$DISK.INTERVAL}'
+          value: 5m
+          description: '数据盘轮询周期。修改时同步修改模板中数据盘监控项的 interval 标签。'
+        - macro: '{$DISK.RECOVER}'
+          value: '90'
+          description: 数据盘恢复阈值（%）
+        - macro: '{$INTERVAL}'
+          value: 60s
+          description: 轮询周期
+        - macro: '{$LOST.AFTER}'
+          value: 180s
+          description: '失联阈值，等于 3 个采样周期。修改采样周期时同步修改主机标签 interval。'
+        - macro: '{$RECOVER.WINDOW}'
+          value: 150s
+          description: '恢复判定窗口，窗口内至少两次心跳。约等于 2.5 个采样周期。'
+        - macro: '{$SNMP.DISK.INDEX}'
+          value: '1'
+          description: 'UCD dskTable 中数据分区的索引'
+        - macro: '{$SNMP.IF.INDEX}'
+          value: '2'
+          description: '业务网卡的 ifIndex'

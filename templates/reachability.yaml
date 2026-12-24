@@ -1,0 +1,48 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: 36b6273270d54ba4ab6bf9f2c257e44d
+      name: 轻量监控
+  templates:
+    - uuid: 294ccd2a5ec8420b93b34d43d2432fbc
+      template: 'LiteMon Reachability'
+      name: '轻量监控 仅可达性'
+      description: |
+        没有可信采集接口的设备只检查网络可达性，界面显示“可达”，其余指标显示 —。
+        模板版本：1.0.0
+      groups:
+        - name: 轻量监控
+      items:
+        - uuid: c259725bdf274994a3220698981512f6
+          name: 'ICMP 可达'
+          type: SIMPLE
+          key: 'icmpping[,3,1000]'
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: '0'
+          tags:
+            - tag: metric
+              value: reachable
+          triggers:
+            - uuid: a6836b48c0bc4ef9b6e6385b3318f1c4
+              expression: 'max(/LiteMon Reachability/icmpping[,3,1000],#3)=0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'min(/LiteMon Reachability/icmpping[,3,1000],#2)=1'
+              name: 设备失联
+              event_name: '设备失联：{HOST.NAME}'
+              priority: HIGH
+              description: 连续三个周期不可达。连续两次可达后恢复。
+              tags:
+                - tag: event
+                  value: device_lost
+                - tag: node
+                  value: '{HOST.HOST}'
+      tags:
+        - tag: interval
+          value: '60'
+        - tag: source
+          value: reachability
+      macros:
+        - macro: '{$INTERVAL}'
+          value: 60s
+          description: 检查周期
