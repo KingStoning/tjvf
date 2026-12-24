@@ -1,0 +1,27 @@
+# Ubuntu 22.04 / 24.04 VPS 使用的官方 Zabbix Agent 7.0 配置样例。
+# 替换尖括号内容后保存为 /etc/zabbix/zabbix_agentd.conf，权限 640，属组 zabbix。
+
+PidFile=/run/zabbix/zabbix_agentd.pid
+LogType=system
+
+# 与监控中心登记的设备编号一致
+Hostname=<设备编号>
+
+# 只主动上报，不监听任何端口
+StartAgents=0
+ServerActive=<监控中心或本地 Proxy 地址>:10051
+
+# 每台设备使用独立的预共享密钥，跨公网时必须启用
+TLSConnect=psk
+TLSPSKIdentity=litemon-<设备编号>
+TLSPSKFile=/etc/zabbix/litemon.psk
+
+# 只允许模板用到的只读键，其余一律拒绝，包括远程命令
+AllowKey=agent.ping
+AllowKey=system.uptime
+AllowKey=system.cpu.util[*]
+AllowKey=vm.memory.size[*]
+AllowKey=vfs.fs.get
+AllowKey=net.if.in[*]
+AllowKey=net.if.out[*]
+DenyKey=*
