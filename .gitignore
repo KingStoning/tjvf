@@ -2,7 +2,6 @@
 deploy/.env
 deploy/secrets/*
 !deploy/secrets/README.md
-!deploy/secrets/.gitkeep
 *.key
 *.pem
 collector/gateway/registry.json

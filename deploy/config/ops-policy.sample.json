@@ -1,0 +1,11 @@
+{
+  "portalUrl": "https://bastion.example.com/connect?asset={nodeId}&audit={auditId}",
+  "grants": [
+    {
+      "user": "panel-admin",
+      "nodes": ["demo-01"],
+      "groups": [],
+      "expiresAt": "2030-01-01T00:00:00Z"
+    }
+  ]
+}

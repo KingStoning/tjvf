@@ -1,0 +1,8 @@
+# 镜像摘要清单。compose.yaml 与各 Dockerfile 中的摘要必须与此一致，由 scripts/check-images.sh 检查。
+# 用途  镜像  摘要（多架构索引）
+运行 postgres:16.16-alpine3.24 sha256:42914b05f8e415ea80eb523e0e969468b03c9275dbe9de3fe7d465d2b0f3b7c9
+运行 zabbix/zabbix-server-pgsql:alpine-7.0.33 sha256:5004a38ca81a220ade2eb5d4d658605fd1c45a3594c8381d17387b33d183666f
+运行 zabbix/zabbix-web-nginx-pgsql:alpine-7.0.33 sha256:fd4428c4012d87113f6412859e39a3425473b7f0d6a09c85d5a21c84c19462c5
+运行 nginxinc/nginx-unprivileged:stable-alpine3.24 sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+构建 golang:1.27.5-alpine3.25 sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa
+构建 node:22-alpine3.25 sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400

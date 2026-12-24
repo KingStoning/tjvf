@@ -1,0 +1,259 @@
+# 轻量设备监控平台中心端。
+# 首次部署先运行 scripts/setup.sh，再执行 docker compose up -d。说明见 docs/deploy.md。
+name: litemon
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+x-service: &service
+  <<: *hardening
+  read_only: true
+  cap_drop: [ALL]
+
+x-database: &database
+  DB_SERVER_HOST: postgres
+  POSTGRES_USER: zabbix
+  POSTGRES_DB: zabbix
+  POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+
+services:
+  postgres:
+    <<: *hardening
+    image: postgres:16.16-alpine3.24@sha256:42914b05f8e415ea80eb523e0e969468b03c9275dbe9de3fe7d465d2b0f3b7c9
+    command: [postgres, -c, shared_buffers=256MB, -c, effective_cache_size=768MB, -c, work_mem=8MB, -c, max_connections=150, -c, log_min_duration_statement=1000]
+    environment:
+      POSTGRES_USER: zabbix
+      POSTGRES_DB: zabbix
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [db]
+    shm_size: 128m
+    mem_limit: 1536m
+    stop_grace_period: 1m
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -q -h 127.0.0.1 -U zabbix -d zabbix"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 60s
+
+  zabbix-server:
+    <<: *hardening
+    image: zabbix/zabbix-server-pgsql:alpine-7.0.33@sha256:5004a38ca81a220ade2eb5d4d658605fd1c45a3594c8381d17387b33d183666f
+    environment:
+      <<: *database
+      ZBX_CACHESIZE: 32M
+      ZBX_STARTPINGERS: "2"
+    secrets: [postgres_password]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [db, backend, collect]
+    ports:
+      # 只绑定采集网段的地址，并用防火墙限制为授权网关与设备网段。
+      - "${COLLECT_BIND:-127.0.0.1}:10051:10051"
+    mem_limit: 768m
+    stop_grace_period: 1m
+    healthcheck:
+      test: [CMD-SHELL, "nc -z -w 3 127.0.0.1 10051"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+
+  zabbix-web:
+    <<: *hardening
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.0.33@sha256:fd4428c4012d87113f6412859e39a3425473b7f0d6a09c85d5a21c84c19462c5
+    environment:
+      <<: *database
+      ZBX_SERVER_HOST: zabbix-server
+      ZBX_SERVER_NAME: 监控中心
+      PHP_TZ: ${TZ:-Asia/Shanghai}
+    secrets: [postgres_password]
+    depends_on:
+      zabbix-server: { condition: service_healthy }
+    networks: [db, backend, manage]
+    ports:
+      # 管理页面只绑定本机，管理员经 SSH 隧道访问，不向用户网络开放。
+      - "127.0.0.1:${MANAGE_PORT:-8088}:8080"
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS -o /dev/null http://127.0.0.1:8080/ping && curl -fsS -o /dev/null http://127.0.0.1:8080/index.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  # 一次性任务：更换默认凭据，导入模板、分组与只读角色，签发适配服务令牌。可重复执行。
+  provision:
+    image: litemon/provision:${LITEMON_VERSION:?请先运行 scripts/setup.sh}
+    build: { context: .., dockerfile: adapter/Dockerfile, target: provision }
+    command: [init]
+    environment:
+      ZABBIX_API_URL: http://zabbix-web:8080/api_jsonrpc.php
+      ZABBIX_ADMIN_PASSWORD_FILE: /run/secrets/zabbix_admin_password
+      PANEL_ADMIN_USER: ${PANEL_ADMIN_USER:-panel-admin}
+      PANEL_ADMIN_PASSWORD_FILE: /run/secrets/panel_admin_password
+      AGENT_ENROLL_PSK_FILE: /run/secrets/agent_enroll_psk
+      DISPLAY_GROUPS: ${DISPLAY_GROUPS:-旧固件,新固件,VPS}
+      GATEWAYS: ${GATEWAYS:-}
+      ZABBIX_TOKEN_FILE: /run/token/adapter
+    secrets: [zabbix_admin_password, panel_admin_password, agent_enroll_psk]
+    volumes:
+      - token:/run/token
+    depends_on:
+      zabbix-web: { condition: service_healthy }
+    networks: [backend]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+  identity:
+    <<: *service
+    image: litemon/identity:${LITEMON_VERSION}
+    build: { context: .., dockerfile: adapter/Dockerfile, target: identity }
+    environment:
+      ZABBIX_API_URL: http://zabbix-web:8080/api_jsonrpc.php
+      SESSION_KEY_FILE: /run/secrets/session_key
+      DISPLAY_GROUPS: ${DISPLAY_GROUPS:-旧固件,新固件,VPS}
+      SITE_NAME: ${SITE_NAME:-设备监控}
+      SITE_DESCRIPTION: ${SITE_DESCRIPTION:-轻量设备监控平台}
+      SESSION_TTL: ${SESSION_TTL:-12h}
+      OPS_POLICY_FILE: /etc/litemon/ops-policy.json
+      AUDIT_DIR: /var/lib/audit
+    secrets: [session_key]
+    volumes:
+      - audit:/var/lib/audit
+      # 挂载目录而不是单个文件，编辑后无需重启即可生效。
+      - ./config:/etc/litemon:ro
+    depends_on:
+      provision: { condition: service_completed_successfully }
+    networks: [backend, app]
+    mem_limit: 128m
+    healthcheck:
+      test: [CMD, /identity, healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  adapter:
+    <<: *service
+    image: litemon/adapter:${LITEMON_VERSION}
+    build: { context: .., dockerfile: adapter/Dockerfile, target: adapter }
+    environment:
+      ZABBIX_API_URL: http://zabbix-web:8080/api_jsonrpc.php
+      ZABBIX_TOKEN_FILE: /run/token/adapter
+      IDENTITY_URL: http://identity:8081
+      DISPLAY_GROUPS: ${DISPLAY_GROUPS:-旧固件,新固件,VPS}
+    volumes:
+      - token:/run/token:ro
+    depends_on:
+      provision: { condition: service_completed_successfully }
+      identity: { condition: service_healthy }
+    networks: [backend, app]
+    mem_limit: 192m
+    healthcheck:
+      test: [CMD, /adapter, healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  edge:
+    <<: *service
+    image: litemon/edge:${LITEMON_VERSION}
+    build: { context: .., dockerfile: deploy/edge/Dockerfile }
+    secrets: [tls_cert, tls_key]
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    depends_on:
+      adapter: { condition: service_healthy }
+      identity: { condition: service_healthy }
+    networks: [app, public]
+    ports:
+      - "${EDGE_BIND:-0.0.0.0}:${EDGE_PORT:-443}:8443"
+    mem_limit: 96m
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # 每日加密备份。只持有加密公钥，本机泄露时备份仍无法解密。
+  backup:
+    <<: *hardening
+    image: litemon/backup:${LITEMON_VERSION}
+    build: { context: .., dockerfile: deploy/backup/Dockerfile }
+    environment:
+      PGHOST: postgres
+      PGUSER: zabbix
+      PGDATABASE: zabbix
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      BACKUP_RECIPIENT: ${BACKUP_RECIPIENT:?请先运行 scripts/setup.sh}
+      BACKUP_TIME: ${BACKUP_TIME:-02:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: ${TZ:-Asia/Shanghai}
+    secrets: [postgres_password]
+    volumes:
+      - ${BACKUP_DIR:?请先运行 scripts/setup.sh}:/backup
+      - audit:/data/audit:ro
+      - ./images.lock:/data/deploy/images.lock:ro
+      - ./compose.yaml:/data/deploy/compose.yaml:ro
+      - ./config:/data/deploy/config:ro
+    depends_on:
+      # 初始化完成后才开始，避免首次备份到空库。
+      provision: { condition: service_completed_successfully }
+    networks: [db]
+    mem_limit: 256m
+    healthcheck:
+      test: [CMD, /usr/local/bin/backup, healthcheck]
+      interval: 5m
+      timeout: 10s
+      retries: 2
+      start_period: 5m
+      start_interval: 5s
+
+  # 旧机采集网关。通常部署在设备所在的隔离网段，见 docs/collector.md。
+  gateway:
+    <<: *service
+    profiles: [gateway]
+    image: litemon/gateway:${LITEMON_VERSION}
+    build: { context: .., dockerfile: collector/gateway/Dockerfile }
+    environment:
+      GATEWAY_ID: ${GATEWAY_ID:-gw-01}
+      ZABBIX_ADDR: ${GATEWAY_ZABBIX_ADDR:-zabbix-server:10051}
+      REGISTRY_FILE: /run/registry/registry.json
+    volumes:
+      - ./secrets/registry:/run/registry:ro
+    networks: [backend, collect]
+    ports:
+      - "${GATEWAY_BIND:-127.0.0.1}:8460:8460"
+    mem_limit: 64m
+
+networks:
+  # 数据库、监控中心接口与服务间网络都不能访问外网。
+  db: { internal: true }
+  backend: { internal: true }
+  app: { internal: true }
+  manage: {}
+  collect: {}
+  public: {}
+
+volumes:
+  # 恢复演练与回退通过切换卷名完成，故障卷保留备查。
+  pgdata: { name: "${PG_VOLUME:-litemon-pgdata}" }
+  audit: { name: litemon-audit }
+  token: { name: litemon-token }
+
+secrets:
+  postgres_password: { file: ./secrets/postgres_password }
+  zabbix_admin_password: { file: ./secrets/zabbix_admin_password }
+  panel_admin_password: { file: ./secrets/panel_admin_password }
+  agent_enroll_psk: { file: ./secrets/agent_enroll_psk }
+  session_key: { file: ./secrets/session_key }
+  tls_cert: { file: "${TLS_CERT:-./certs/fullchain.pem}" }
+  tls_key: { file: "${TLS_KEY:-./certs/privkey.pem}" }

@@ -6,8 +6,10 @@
 !templates
 !web
 !deploy/edge
+!deploy/backup
 **/*_test.go
 **/node_modules
 **/dist
 **/bin
 web/.git*
+web/src/test
