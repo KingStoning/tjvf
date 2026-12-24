@@ -55,7 +55,7 @@
 
 4. 复制 `config/releases.sample.json` 为 `config/releases.json`，列出批准的版本。
 
-申请人不能审批自己的申请。只有一个人管理时，可以把 `selfApproval` 设为 `true`，审计会记录申请与审批是同一人。授权字段的含义见[终端](terminal.md#2-写入配置)。
+申请人不能审批自己的申请。只有一个人管理时有两种做法：由 [AI](ai-access.md#诊断与升级) 提交申请、本人审批，只需要给自己 `approve` 授权；或者把 `selfApproval` 设为 `true`，审计会记录申请与审批是同一人。授权字段的含义见[终端](terminal.md#2-写入配置)。
 
 ### 批准版本
 

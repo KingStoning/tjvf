@@ -183,6 +183,7 @@ type opening struct {
 	client *jumpserver.Client
 	grant  *Grant
 	user   *jumpserver.User
+	asset  *Asset // 核对时的绑定关系。打开时用它，不重新读取，避免期间被改绑
 }
 
 // checkTerminal 逐项核对当前用户能否打开设备的终端。err 只在外部系统异常时非空，此时后续条件未知。
@@ -225,6 +226,7 @@ func (s *Server) checkTerminal(ctx context.Context, v *view, h *node.Host) ([]Ch
 			return done(o, err)
 		}
 		set(CheckVerified, current.VerifiedAt != nil)
+		o.asset = current
 	}
 	if o.grant == nil {
 		return done(o, nil)
@@ -517,20 +519,19 @@ func (s *Server) openTerminal(w http.ResponseWriter, r *http.Request, v *view) {
 		httpx.Error(w, http.StatusForbidden, "terminal_denied", checkMessages[c.Code])
 		return
 	}
-	asset := s.Store.Records()[h.ID].Terminal.Asset
 	rec.Result, rec.Detail = "success", "授权 "+o.grant.ID
 	if _, err := s.Audit.Append(rec); err != nil {
 		slog.Error("审计写入失败，拒绝打开终端", "error", err)
 		fail(w, audit.ErrUnavailable)
 		return
 	}
-	err = s.Store.addSession(Session{ID: rec.AuditID, NodeID: h.ID, User: v.Username, Grant: o.grant.ID, Ticket: in.Ticket, AssetID: asset.ID,
+	err = s.Store.addSession(Session{ID: rec.AuditID, NodeID: h.ID, User: v.Username, Grant: o.grant.ID, Ticket: in.Ticket, AssetID: o.asset.ID,
 		BastionUser: o.user.ID, State: SessionRequested, RequestedAt: v.now.UTC(), Remote: []string{}})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	httpx.JSON(w, http.StatusCreated, map[string]string{"url": jumpserver.ConnectURL(v.cfg.Terminal.Bastion, asset.ID), "sessionId": rec.AuditID})
+	httpx.JSON(w, http.StatusCreated, map[string]string{"url": jumpserver.ConnectURL(v.cfg.Terminal.Bastion, o.asset.ID), "sessionId": rec.AuditID})
 }
 
 // endTerminal 主动结束会话。发起者本人，或对该设备有终端授权的管理员可以操作。
