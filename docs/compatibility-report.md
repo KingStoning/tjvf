@@ -1,6 +1,6 @@
 # 兼容性验证报告
 
-2026-12-24，产品版本 1.1.0。本轮只增加测试、模拟数据与说明，没有修改产品程序、构建目标与安装流程。被测产品代码为提交 `ddf2566`，测试工具为 `1b0b540` 与 `7559db7`，后两者的产品代码与前者相同。
+2026-12-24，产品版本 1.2.0。采集器在这个版本中增加了报告自身版本的请求头，1.1.0 的结论不能沿用，因此全部重新执行。系统仿真在提交 `c1875d8` 上进行，指令集与用户空间在 `a90ec65`，主机安装在 `b20b777`，三者的采集器与安装脚本相同。1.1.0 的报告与记录见提交 `0cd66a1`。
 
 ## 结论
 
@@ -18,7 +18,7 @@
 | 架构名单一致性 | `python3 tests/compat/architectures.py` | 0 | 五处一致，一处无枚举约束 |
 | 核对规则的测试 | `python3 -m unittest discover -s tests/compat` | 0 | 34 组测试通过。包含名单顺序不同、少一项、重复项、文件格式改变四类样例，以及版本不匹配的模拟记录 |
 | 证据表核对 | `python3 tests/compat/evidence.py` | 0 | 见下 |
-| 指标与协议单元测试 | `make -C collector test` | 0 | 379 项检查，0 项失败 |
+| 指标与协议单元测试 | `make -C collector test` | 0 | 394 项检查，0 项失败 |
 | 系统仿真，128 MiB | `python3 collector/tests/qemu/run.py --memory 128 --report 文件` | 0 | 48 / 48 |
 | 系统仿真，256 MiB | `python3 collector/tests/qemu/run.py --memory 256 --report 文件` | 0 | 48 / 48 |
 | 指令集、移植性与嵌入式用户空间 | `python3 tests/compat/userspace.py --report 文件 --zig zig程序` | 0 | 14 / 14 |
@@ -38,14 +38,14 @@
 
 ### 单元测试的各项检测
 
-在提交 `7559db7` 的独立副本中执行，各项分开记录。
+在提交 `b20b777` 的独立副本中执行，各项分开记录。
 
 | 检测 | 设置 | 退出码 | 结果 |
 | --- | --- | --- | --- |
-| 地址越界与未定义行为 | `make -C collector test` 的默认设置 | 0 | 379 项检查，0 项失败，编译没有警告 |
+| 地址越界与未定义行为 | `make -C collector test` 的默认设置 | 0 | 394 项检查，0 项失败，编译没有警告 |
 | 内存泄漏 | 加上 `ASAN_OPTIONS=detect_leaks=1` | 0 | 没有泄漏。另用故意泄漏的程序确认该检测有效 |
-| 32 位与软浮点 | 交叉编译后由 qemu-user 执行，见 `docs/evidence/collector-userspace.json` | 0 | ARMv5TE、ARMv6、ARMv7、AArch64 各 379 项通过 |
-| 大端序 | 同上 | 0 | MIPS32 大端 379 项通过 |
+| 32 位与软浮点 | 交叉编译后由 qemu-user 执行，见 `docs/evidence/collector-userspace.json` | 0 | ARMv5TE、ARMv6、ARMv7、AArch64 各 394 项通过 |
+| 大端序 | 同上 | 0 | MIPS32 大端 394 项通过 |
 
 此前的快照在未执行泄漏检测时为 165 项检查，仅作历史参考。
 
@@ -104,7 +104,7 @@ cc -D_GNU_SOURCE -Icollector/src -o /tmp/known tests/compat/known_issues.c colle
 | 64 位内核运行 32 位应用 | 没有对应的系统镜像 |
 | 嵌入式系统的真实启动过程 | 容器不经过固件的启动流程。OpenWrt 只确认了识别结果，开机布局另由仿真机验证 |
 | 24 小时资源占用、闪存写入与断网 | 需要实机 |
-| 仿真的 CPU 占用 | 受宿主机负载影响。同一组合在空闲时为 0.23%，宿主机满载时为 1.48%。正式记录取自空闲的机器，最高 0.6% |
+| 仿真的 CPU 占用 | 受宿主机负载影响。同一组合在空闲时为 0.23%，宿主机满载时为 1.48%。正式记录取自空闲的机器，最高 0.64% |
 
 ## 阻塞
 

@@ -1,9 +1,9 @@
 {
- "time": "2026-12-24T14:33:46Z",
- "commit": "1b0b54036c26e1e4a6a8285da78c94510eba1d4a",
+ "time": "2026-12-24T18:06:37Z",
+ "commit": "c1875d857abd0f7a51cd4765178572bb555900c5",
  "artifact": {
   "arch": "armv5te-soft",
-  "sha256": "6ab0e75f72c4c0e481a09a5e07b41bc5dbfaaa03e710005acb7d9073913c8bd9"
+  "sha256": "a71f6feb7513a083e0650187feb30fefc7db2137a68b199c5ad774f9399c4171"
  },
  "installer_sha256": "972b81363e0d68b6cb8ea6532b9ea3ec3c74591cb8cea3397087d5ba6b52a051",
  "specified": {
@@ -27,7 +27,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.15,
+   "peak_cpu_pct": 0.17,
    "problems": []
   },
   {
@@ -63,7 +63,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.19,
+   "peak_cpu_pct": 0.22,
    "problems": []
   },
   {
@@ -81,7 +81,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.15,
+   "peak_cpu_pct": 0.18,
    "problems": []
   },
   {
@@ -99,7 +99,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.3,
+   "peak_cpu_pct": 0.37,
    "problems": []
   },
   {
@@ -117,7 +117,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.17,
+   "peak_cpu_pct": 0.27,
    "problems": []
   },
   {
@@ -135,7 +135,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.21,
+   "peak_cpu_pct": 0.2,
    "problems": []
   },
   {
@@ -153,7 +153,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.2,
+   "peak_cpu_pct": 0.3,
    "problems": []
   },
   {
@@ -189,7 +189,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.17,
+   "peak_cpu_pct": 0.33,
    "problems": []
   },
   {
@@ -207,7 +207,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.21,
+   "peak_cpu_pct": 0.2,
    "problems": []
   },
   {
@@ -225,7 +225,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.2,
+   "peak_cpu_pct": 0.23,
    "problems": []
   },
   {
@@ -243,7 +243,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.15,
+   "peak_cpu_pct": 0.24,
    "problems": []
   },
   {
@@ -261,7 +261,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.19,
+   "peak_cpu_pct": 0.23,
    "problems": []
   },
   {
@@ -297,7 +297,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.19,
+   "peak_cpu_pct": 0.23,
    "problems": []
   },
   {
@@ -315,7 +315,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.27,
+   "peak_cpu_pct": 0.64,
    "problems": []
   },
   {
@@ -333,7 +333,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.21,
+   "peak_cpu_pct": 0.23,
    "problems": []
   },
   {
@@ -351,7 +351,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.21,
+   "peak_cpu_pct": 0.24,
    "problems": []
   },
   {
@@ -369,7 +369,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.24,
+   "peak_cpu_pct": 0.27,
    "problems": []
   },
   {
@@ -387,7 +387,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.17,
+   "peak_cpu_pct": 0.21,
    "problems": []
   },
   {
@@ -405,7 +405,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.31,
+   "peak_cpu_pct": 0.28,
    "problems": []
   },
   {
@@ -423,7 +423,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.48,
+   "peak_cpu_pct": 0.23,
    "problems": []
   },
   {
@@ -441,7 +441,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 80,
-   "peak_cpu_pct": 0.21,
+   "peak_cpu_pct": 0.27,
    "problems": []
   },
   {
@@ -459,7 +459,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.2,
+   "peak_cpu_pct": 0.26,
    "problems": []
   },
   {
@@ -477,7 +477,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.27,
+   "peak_cpu_pct": 0.23,
    "problems": []
   },
   {
@@ -495,7 +495,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.38,
+   "peak_cpu_pct": 0.41,
    "problems": []
   },
   {
@@ -513,7 +513,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.23,
+   "peak_cpu_pct": 0.31,
    "problems": []
   },
   {
@@ -531,7 +531,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.4,
+   "peak_cpu_pct": 0.27,
    "problems": []
   },
   {
@@ -549,7 +549,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.27,
+   "peak_cpu_pct": 0.28,
    "problems": []
   },
   {
@@ -567,7 +567,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.23,
+   "peak_cpu_pct": 0.28,
    "problems": []
   },
   {
@@ -585,7 +585,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.24,
+   "peak_cpu_pct": 0.23,
    "problems": []
   },
   {
@@ -603,7 +603,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.34,
+   "peak_cpu_pct": 0.27,
    "problems": []
   },
   {
@@ -621,7 +621,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.31,
+   "peak_cpu_pct": 0.3,
    "problems": []
   },
   {
@@ -639,7 +639,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.24,
+   "peak_cpu_pct": 0.3,
    "problems": []
   },
   {
@@ -675,7 +675,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.24,
+   "peak_cpu_pct": 0.19,
    "problems": []
   },
   {
@@ -693,7 +693,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.38,
+   "peak_cpu_pct": 0.27,
    "problems": []
   },
   {
@@ -729,7 +729,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.38,
+   "peak_cpu_pct": 0.23,
    "problems": []
   },
   {
@@ -765,7 +765,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.17,
+   "peak_cpu_pct": 0.41,
    "problems": []
   },
   {
@@ -783,7 +783,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.23,
+   "peak_cpu_pct": 0.33,
    "problems": []
   },
   {
@@ -801,7 +801,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.24,
+   "peak_cpu_pct": 0.3,
    "problems": []
   },
   {
@@ -819,7 +819,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.23,
+   "peak_cpu_pct": 0.3,
    "problems": []
   },
   {
@@ -837,7 +837,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.24,
+   "peak_cpu_pct": 0.27,
    "problems": []
   },
   {
@@ -855,7 +855,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.34,
+   "peak_cpu_pct": 0.37,
    "problems": []
   },
   {
@@ -873,7 +873,7 @@
    },
    "result": "pass",
    "peak_rss_kib": 76,
-   "peak_cpu_pct": 0.28,
+   "peak_cpu_pct": 0.31,
    "problems": []
   }
  ],

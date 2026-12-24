@@ -1,7 +1,7 @@
 {
  "kind": "userspace",
- "time": "2026-12-24T14:48:07Z",
- "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+ "time": "2026-12-24T18:21:47Z",
+ "commit": "a90ec65d5f15fa96bdd3afbbb7580c69be100006",
  "qemu": "qemu-arm version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
  "installer_sha256": "972b81363e0d68b6cb8ea6532b9ea3ec3c74591cb8cea3397087d5ba6b52a051",
  "results": [
@@ -20,7 +20,7 @@
     "machine": "arm",
     "float_abi": "soft",
     "kernel": "6.18.44-fc-v5705",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "metrics": [
      "cpu",
      "mem",
@@ -29,9 +29,9 @@
      "uptime",
      "disk"
     ],
-    "unit_tests": "379 项检查，0 项失败"
+    "unit_tests": "394 项检查，0 项失败"
    },
-   "sha256": "6ab0e75f72c4c0e481a09a5e07b41bc5dbfaaa03e710005acb7d9073913c8bd9",
+   "sha256": "a71f6feb7513a083e0650187feb30fefc7db2137a68b199c5ad774f9399c4171",
    "result": "pass",
    "problems": []
   },
@@ -50,7 +50,7 @@
     "machine": "arm",
     "float_abi": "soft",
     "kernel": "6.18.44-fc-v5705",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "metrics": [
      "cpu",
      "mem",
@@ -59,9 +59,9 @@
      "uptime",
      "disk"
     ],
-    "unit_tests": "379 项检查，0 项失败"
+    "unit_tests": "394 项检查，0 项失败"
    },
-   "sha256": "6ab0e75f72c4c0e481a09a5e07b41bc5dbfaaa03e710005acb7d9073913c8bd9",
+   "sha256": "a71f6feb7513a083e0650187feb30fefc7db2137a68b199c5ad774f9399c4171",
    "result": "pass",
    "problems": []
   },
@@ -80,7 +80,7 @@
     "machine": "arm",
     "float_abi": "soft",
     "kernel": "6.18.44-fc-v5705",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "metrics": [
      "cpu",
      "mem",
@@ -89,9 +89,9 @@
      "uptime",
      "disk"
     ],
-    "unit_tests": "379 项检查，0 项失败"
+    "unit_tests": "394 项检查，0 项失败"
    },
-   "sha256": "6ab0e75f72c4c0e481a09a5e07b41bc5dbfaaa03e710005acb7d9073913c8bd9",
+   "sha256": "a71f6feb7513a083e0650187feb30fefc7db2137a68b199c5ad774f9399c4171",
    "result": "pass",
    "problems": []
   },
@@ -110,7 +110,7 @@
     "machine": "arm",
     "float_abi": "hard",
     "kernel": "6.18.44-fc-v5705",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "metrics": [
      "cpu",
      "mem",
@@ -119,9 +119,9 @@
      "uptime",
      "disk"
     ],
-    "unit_tests": "379 项检查，0 项失败"
+    "unit_tests": "394 项检查，0 项失败"
    },
-   "sha256": "4864ff18d5b513591f490dbb7c26c15c1df7b2521506ade87864ada3a9df9c7a",
+   "sha256": "44ae655c48a45f6a40313b24fc18e9a87fadc4b48b9647120c75999a2589c68b",
    "result": "pass",
    "problems": []
   },
@@ -140,7 +140,7 @@
     "machine": "arm",
     "float_abi": "hard",
     "kernel": "6.18.44-fc-v5705",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "metrics": [
      "cpu",
      "mem",
@@ -149,9 +149,9 @@
      "uptime",
      "disk"
     ],
-    "unit_tests": "379 项检查，0 项失败"
+    "unit_tests": "394 项检查，0 项失败"
    },
-   "sha256": "4864ff18d5b513591f490dbb7c26c15c1df7b2521506ade87864ada3a9df9c7a",
+   "sha256": "44ae655c48a45f6a40313b24fc18e9a87fadc4b48b9647120c75999a2589c68b",
    "result": "pass",
    "problems": []
   },
@@ -169,7 +169,7 @@
     "endian": "little",
     "machine": "aarch64",
     "kernel": "6.18.44-fc-v5705",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "metrics": [
      "cpu",
      "mem",
@@ -178,9 +178,9 @@
      "uptime",
      "disk"
     ],
-    "unit_tests": "379 项检查，0 项失败"
+    "unit_tests": "394 项检查，0 项失败"
    },
-   "sha256": "fed94484126f66b528586280a438f51cc553d76161a4c91290b26f314f818cc0",
+   "sha256": "91be4fba2aff68b5ebd7a290b32d53fa20dc36cbf422b5784427c7dbeb60cf17",
    "result": "pass",
    "problems": []
   },
@@ -198,7 +198,7 @@
     "endian": "little",
     "machine": "x86_64",
     "kernel": "6.18.44-fc-v5705",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "metrics": [
      "cpu",
      "mem",
@@ -207,9 +207,9 @@
      "uptime",
      "disk"
     ],
-    "unit_tests": "379 项检查，0 项失败"
+    "unit_tests": "394 项检查，0 项失败"
    },
-   "sha256": "af65e7b5abc6f3903b8cc25ed3417b1189f0a1e328d4cc0d7415d7a7ce07e150",
+   "sha256": "22192dd61334b989a21d0d5c09463abc222198f42cb40b62c7f26e09ea44d6e3",
    "result": "pass",
    "problems": []
   },
@@ -227,7 +227,7 @@
     "userspace_bits": 32,
     "endian": "little",
     "machine": "x86",
-    "unit_tests": "379 项检查，0 项失败"
+    "unit_tests": "394 项检查，0 项失败"
    },
    "sha256": "not-applicable",
    "result": "pass",
@@ -247,7 +247,7 @@
     "userspace_bits": 32,
     "endian": "big",
     "machine": "mips",
-    "unit_tests": "379 项检查，0 项失败"
+    "unit_tests": "394 项检查，0 项失败"
    },
    "sha256": "not-applicable",
    "result": "pass",
@@ -267,7 +267,7 @@
     "userspace_bits": 32,
     "endian": "little",
     "machine": "mips",
-    "unit_tests": "379 项检查，0 项失败"
+    "unit_tests": "394 项检查，0 项失败"
    },
    "sha256": "not-applicable",
    "result": "pass",
@@ -287,7 +287,7 @@
     "userspace_bits": 64,
     "endian": "little",
     "machine": "riscv",
-    "unit_tests": "379 项检查，0 项失败"
+    "unit_tests": "394 项检查，0 项失败"
    },
    "sha256": "not-applicable",
    "result": "pass",
@@ -321,7 +321,7 @@
     ],
     "userspace_bits": 64
    },
-   "sha256": "af65e7b5abc6f3903b8cc25ed3417b1189f0a1e328d4cc0d7415d7a7ce07e150",
+   "sha256": "22192dd61334b989a21d0d5c09463abc222198f42cb40b62c7f26e09ea44d6e3",
    "result": "pass",
    "problems": []
   },
@@ -357,7 +357,7 @@
     ],
     "userspace_bits": 64
    },
-   "sha256": "af65e7b5abc6f3903b8cc25ed3417b1189f0a1e328d4cc0d7415d7a7ce07e150",
+   "sha256": "22192dd61334b989a21d0d5c09463abc222198f42cb40b62c7f26e09ea44d6e3",
    "result": "pass",
    "problems": []
   },
@@ -387,7 +387,7 @@
     ],
     "userspace_bits": 64
    },
-   "sha256": "af65e7b5abc6f3903b8cc25ed3417b1189f0a1e328d4cc0d7415d7a7ce07e150",
+   "sha256": "22192dd61334b989a21d0d5c09463abc222198f42cb40b62c7f26e09ea44d6e3",
    "result": "pass",
    "problems": []
   }

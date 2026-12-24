@@ -4,8 +4,8 @@
   {
    "case": "alma-9",
    "test": "container",
-   "time": "2026-12-24T14:56:07Z",
-   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "time": "2026-12-24T18:28:23Z",
+   "commit": "b20b777881648841fc88ecc7f40aa19787265c31",
    "arch": "x86_64",
    "specified": {
     "image": "compat/alma-9"
@@ -27,8 +27,8 @@
   {
    "case": "centos-7",
    "test": "container",
-   "time": "2026-12-24T14:52:54Z",
-   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "time": "2026-12-24T18:30:00Z",
+   "commit": "b20b777881648841fc88ecc7f40aa19787265c31",
    "arch": "x86_64",
    "specified": {
     "image": "compat/centos-7"
@@ -50,8 +50,8 @@
   {
    "case": "centos-stream-10",
    "test": "container",
-   "time": "2026-12-24T14:51:43Z",
-   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "time": "2026-12-24T18:28:56Z",
+   "commit": "b20b777881648841fc88ecc7f40aa19787265c31",
    "arch": "x86_64",
    "specified": {
     "image": "compat/centos-stream-10"
@@ -73,8 +73,8 @@
   {
    "case": "centos-stream-9",
    "test": "container",
-   "time": "2026-12-24T14:56:23Z",
-   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "time": "2026-12-24T18:29:36Z",
+   "commit": "b20b777881648841fc88ecc7f40aa19787265c31",
    "arch": "x86_64",
    "specified": {
     "image": "compat/centos-stream-9"
@@ -96,8 +96,8 @@
   {
    "case": "debian-12",
    "test": "container",
-   "time": "2026-12-24T14:54:23Z",
-   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "time": "2026-12-24T18:30:16Z",
+   "commit": "b20b777881648841fc88ecc7f40aa19787265c31",
    "arch": "x86_64",
    "specified": {
     "image": "compat/debian-12"
@@ -119,8 +119,8 @@
   {
    "case": "debian-13",
    "test": "container",
-   "time": "2026-12-24T14:54:39Z",
-   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "time": "2026-12-24T18:30:32Z",
+   "commit": "b20b777881648841fc88ecc7f40aa19787265c31",
    "arch": "x86_64",
    "specified": {
     "image": "compat/debian-13"
@@ -142,8 +142,8 @@
   {
    "case": "rocky-9",
    "test": "container",
-   "time": "2026-12-24T14:55:50Z",
-   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "time": "2026-12-24T18:30:56Z",
+   "commit": "b20b777881648841fc88ecc7f40aa19787265c31",
    "arch": "x86_64",
    "specified": {
     "image": "compat/rocky-9"
@@ -165,8 +165,8 @@
   {
    "case": "ubuntu-22.04",
    "test": "container",
-   "time": "2026-12-24T14:54:15Z",
-   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "time": "2026-12-24T18:31:12Z",
+   "commit": "b20b777881648841fc88ecc7f40aa19787265c31",
    "arch": "x86_64",
    "specified": {
     "image": "compat/ubuntu-22.04"
@@ -188,8 +188,8 @@
   {
    "case": "ubuntu-24.04",
    "test": "container",
-   "time": "2026-12-24T14:52:31Z",
-   "commit": "7559db769c52df15f99ddd188f54e1bdfb435803",
+   "time": "2026-12-24T18:31:36Z",
+   "commit": "b20b777881648841fc88ecc7f40aa19787265c31",
    "arch": "x86_64",
    "specified": {
     "image": "compat/ubuntu-24.04"
