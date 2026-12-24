@@ -152,7 +152,7 @@ export interface AuditRecord {
 	detail: string;
 }
 
-/** AI 接入密钥的权限：查看、生成安装命令、审核与改名分组。 */
+/** AI 接入密钥的权限：查看、安装与审核、改名与分组。 */
 export type AssistScope = "read" | "install" | "organize";
 
 export interface AssistKey {

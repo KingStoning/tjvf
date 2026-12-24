@@ -86,7 +86,7 @@ try:
     r.check("在 Ubuntu 上执行安装命令", done.returncode == 0, f"{time.monotonic() - started:.0f} 秒")
     device = ai.tool("list_installs")["installs"][0]["devices"][0]
     mine = lambda: next((d for d in ai.tool("list_devices", query=run)["devices"]), {})
-    ok, took = wait(lambda: mine().get("state") == "online" and mine().get("cpuPct") is not None and mine().get("diskPct") is not None, 240, 5)
+    ok, took = wait(lambda: mine().get("state") == "online" and mine().get("cpuPct") is not None and mine().get("diskPct") is not None and mine().get("rxBps") is not None, 240, 5)
     d = mine()
     r.check("设备自动命名、入组并上报数据", ok and d["name"] == f"香港入口 {run}" and d["group"] == "VPS", f"{took} 秒 {d}")
     conf = docker("exec", box, "cat", "/etc/zabbix/zabbix_agentd.conf").stdout

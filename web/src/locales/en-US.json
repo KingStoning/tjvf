@@ -354,8 +354,8 @@
 			},
 			"scopeHint": {
 				"read": "Device status, history and alerts.",
-				"install": "Create and cancel install commands.",
-				"organize": "Approve pending devices, change names and groups."
+				"install": "Create and cancel install commands, approve pending devices.",
+				"organize": "Change device names and groups."
 			},
 			"validity": "Valid for",
 			"days_one": "{{count}} day",

@@ -49,7 +49,7 @@ var (
 type Key struct {
 	ID         string     `json:"id"`
 	Name       string     `json:"name"`
-	Hash       string     `json:"hash"`
+	Hash       string     `json:"hash,omitempty"`
 	Scopes     []string   `json:"scopes"`
 	Groups     []string   `json:"groups"` // 可见的展示分组 ID
 	CreatedBy  string     `json:"createdBy"`
@@ -66,7 +66,7 @@ func (k *Key) active(now time.Time) bool { return k.RevokedAt == nil && now.Befo
 
 // Use 是安装码的一次使用。
 type Use struct {
-	Machine string    `json:"machine"` // 机器标识摘要，用于识别同一台机器重试
+	Machine string    `json:"machine,omitempty"` // 机器标识摘要，用于识别同一台机器重试
 	NodeID  string    `json:"nodeId"`
 	Name    string    `json:"name"`
 	At      time.Time `json:"at"`
@@ -75,7 +75,7 @@ type Use struct {
 // Install 是一条安装命令对应的一次性授权。
 type Install struct {
 	ID        string     `json:"id"`
-	Hash      string     `json:"hash"`
+	Hash      string     `json:"hash,omitempty"`
 	KeyID     string     `json:"keyId"` // 由哪个密钥创建，管理员创建时为空
 	CreatedBy string     `json:"createdBy"`
 	Kind      string     `json:"kind"`

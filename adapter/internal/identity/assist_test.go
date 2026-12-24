@@ -100,7 +100,7 @@ func (e *env) tool(key, name string, args obj) (obj, string) {
 func (e *env) enroll(command, hostname, machine string) (int, map[string]string) {
 	e.Helper()
 	code := regexp.MustCompile(`lmi_[0-9a-f]+`).FindString(command)
-	raw, _ := json.Marshal(obj{"code": code, "hostname": hostname, "machine": machine})
+	raw, _ := json.Marshal(obj{"code": code, "interface": "ens3", "hostname": hostname, "machine": machine})
 	r := httptest.NewRequest("POST", "https://panel.example/api/v1/enroll", strings.NewReader(string(raw)))
 	w := httptest.NewRecorder()
 	e.h.ServeHTTP(w, r)
@@ -218,6 +218,9 @@ func TestInstallAgent(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 	created := e.zbx.params["host.create"]
+	if macros, _ := json.Marshal(created["macros"]); !strings.Contains(string(macros), `"value":"ens3"`) {
+		t.Errorf("没有采用识别到的网卡: %s", macros)
+	}
 	if created["tls_psk"] != got["key"] || created["tls_accept"] != 2.0 {
 		t.Errorf("%v", created)
 	}

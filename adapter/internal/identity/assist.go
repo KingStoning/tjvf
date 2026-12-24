@@ -314,9 +314,10 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Code     string `json:"code"`
-		Hostname string `json:"hostname"`
-		Machine  string `json:"machine"`
+		Code      string `json:"code"`
+		Hostname  string `json:"hostname"`
+		Machine   string `json:"machine"`
+		Interface string `json:"interface"`
 	}
 	if err := httpx.Decode(w, r, &in); err != nil || in.Machine == "" || len(in.Machine) > 256 {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "请求格式错误")
@@ -330,6 +331,10 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		token, err := s.Assist.Token()
 		if err != nil {
 			return assist.Use{}, zabbix.ErrUnavailable
+		}
+		if code.Interface == "" && code.Kind == onboard.KindAgent && interfacePattern.MatchString(in.Interface) {
+			// Agent 需要确切的网卡名，未指定时采用安装脚本识别的默认路由网卡。
+			code.Interface = in.Interface
 		}
 		use := assist.Use{NodeID: newNodeID(hostname), Name: installName(code.Name, hostname, n)}
 		if previous != nil {

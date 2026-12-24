@@ -1,0 +1,44 @@
+# 指标字典
+
+T 为采样周期，默认 60 秒。没有数据时为空，界面显示 `—`，不以零代替。
+
+| 字段 | 单位 | 口径 | 旧机采集器 | Linux Agent | SNMPv3 | 仅可达性 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `cpuPct` | % | 两次采样的时钟差，空闲含 idle 与 iowait，guest 不重复累加。首次采样或差值异常为空 | `lm.cpu.pct` | `lm.cpu.pct` | `lm.cpu.pct` | — |
+| `memPct` | % | 1 − MemAvailable/MemTotal。缺字段时按 Free+Buffers+Cached 估算，并设 `memEstimated` | `lm.mem.pct` | `vm.memory.size[pavailable]` | `lm.mem.pct`（始终为估算） | — |
+| `diskPct` | % | 仅配置的数据分区，按普通用户可用空间计算，5 分钟一次 | `lm.disk.pct` | `lm.disk.pct` | `lm.disk.pct` | — |
+| `diskAvailBytes` | 字节 | 普通用户可用字节 | `lm.disk.avail` | `lm.disk.avail` | `lm.disk.avail` | — |
+| `diskState` | | 正常、只读、缺失、错误 | `lm.disk.state` | `lm.disk.state` | `lm.disk.state` | — |
+| `diskMount` | | 挂载点 | `lm.disk.mount` | `lm.disk.mount` | `lm.disk.mount` | — |
+| `rxBps` `txBps` | bit/s | 指定网卡的字节差 × 8 ÷ 实际秒数，优先 64 位计数器，回绕或重启时丢弃该区间 | `lm.net.rx` `lm.net.tx` | `net.if.in` `net.if.out` | `lm.net.rx` `lm.net.tx` | — |
+| `uptimeSec` | 秒 | `/proc/uptime` | `lm.uptime` | `system.uptime` | `lm.uptime` | — |
+| `asOf` | UTC | 中心接收到心跳的时间，浏览器按本地时区显示 | `lm.heartbeat` | `agent.ping` | `lm.snmp.uptime` | `icmpping` |
+
+## 状态
+
+| 状态 | 条件 |
+| --- | --- |
+| `online` 正常 | 最近心跳不超过 2T |
+| `delayed` 延迟 | 超过 2T，不超过 3T |
+| `offline` 失联 | 超过 3T |
+| `pending` 待接入 | 从未收到数据 |
+| `source_error` 采集异常 | 所属网关心跳中断，或监控中心无法访问 |
+| `reachable` 可达 | 仅检查可达性的设备当前连通 |
+
+## 告警
+
+| 事件 | 触发 | 恢复 |
+| --- | --- | --- |
+| 设备失联 | 3T 内没有心跳 | 2.5T 内有两次心跳 |
+| 数据盘空间不足 | 连续两次 ≥ 95% | 连续两次 < 90% |
+| 采集网关失联 | 45 秒没有心跳 | 360 秒内至少 20 次心跳 |
+
+同一设备的同一事件只保留一条未恢复告警。网关失联时抑制其下设备的失联告警，维护期内不发送通知。阈值为模板宏，可按设备覆盖。
+
+## 保留时间
+
+原始历史 7 天，趋势 90 天，“最近上报”每小时留痕 365 天。CPU、内存等中间原始值只保留 1 小时。
+
+## 曲线
+
+可选 1 小时、24 小时、7 天，每条最多 600 点。降采样保留每段的最大值与最小值，断点不连线、不补值。

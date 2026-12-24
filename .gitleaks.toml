@@ -1,0 +1,14 @@
+title = "litemon"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "litemon-key"
+description = "AI 接入密钥或安装码"
+regex = '''lm[ki]_[0-9a-f]{32,}'''
+
+[[rules]]
+id = "age-identity"
+description = "备份私钥"
+regex = '''AGE-SECRET-KEY-1[0-9A-Z]{50,}'''

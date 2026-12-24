@@ -1,0 +1,1587 @@
+# 适配服务与身份服务的接口定义。前端类型见 web/src/types/api.ts，修改时两处同步。
+openapi: 3.1.0
+info:
+  title: 轻量设备监控平台接口
+  version: 1.0.0
+  description: '浏览器只访问同源接口。时间为 UTC，RFC 3339 格式。/nodes 与 /alerts 也接受 AI 接入密钥。
+
+    未在此列出的地址一律返回 404。'
+servers:
+- url: /api/v1
+security:
+- session: []
+- assistKey: []
+tags:
+- name: 监控
+- name: 会话
+- name: 管理
+- name: 运维入口
+- name: AI 接入
+paths:
+  /nodes:
+    get:
+      tags:
+      - 监控
+      summary: 设备列表
+      description: 只返回有权查看的分组。
+      parameters:
+      - name: group
+        in: query
+        description: 分组编号或名称
+        required: false
+        schema:
+          type: string
+      - name: state
+        in: query
+        description: 状态，多个用逗号分隔
+        required: false
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 上一页返回的 nextCursor
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: 每页数量
+        required: false
+        schema:
+          type: integer
+          default: 50
+          minimum: 1
+          maximum: 100
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodePage'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '429':
+          $ref: '#/components/responses/E429'
+        '503':
+          $ref: '#/components/responses/E503'
+  /nodes/{id}:
+    get:
+      tags:
+      - 监控
+      summary: 设备详情
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeDetail'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '429':
+          $ref: '#/components/responses/E429'
+        '503':
+          $ref: '#/components/responses/E503'
+  /nodes/{id}/history:
+    get:
+      tags:
+      - 监控
+      summary: 历史曲线
+      description: 每条曲线最多 600 点。降采样保留极值与断点。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: range
+        in: query
+        description: 时间范围
+        required: true
+        schema:
+          type: string
+          enum:
+          - 1h
+          - 24h
+          - 7d
+      - name: metrics
+        in: query
+        description: 指标，多个用逗号分隔：cpuPct、memPct、diskPct、rxBps、txBps
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/History'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '429':
+          $ref: '#/components/responses/E429'
+        '503':
+          $ref: '#/components/responses/E503'
+  /alerts:
+    get:
+      tags:
+      - 监控
+      summary: 告警
+      parameters:
+      - name: group
+        in: query
+        description: 分组编号或名称
+        required: false
+        schema:
+          type: string
+      - name: severity
+        in: query
+        description: 严重程度，多个用逗号分隔
+        required: false
+        schema:
+          type: string
+      - name: node
+        in: query
+        description: 设备编号
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertPage'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '429':
+          $ref: '#/components/responses/E429'
+        '503':
+          $ref: '#/components/responses/E503'
+  /site:
+    get:
+      tags:
+      - 会话
+      summary: 站点名称
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Site'
+      security: []
+  /auth/login:
+    post:
+      tags:
+      - 会话
+      summary: 登录
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - username
+              - password
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '429':
+          $ref: '#/components/responses/E429'
+        '503':
+          $ref: '#/components/responses/E503'
+      security: []
+  /auth/logout:
+    post:
+      tags:
+      - 会话
+      summary: 退出
+      responses:
+        '200':
+          description: 成功
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+      security:
+      - session: []
+        csrf: []
+  /session:
+    get:
+      tags:
+      - 会话
+      summary: 当前会话与 CSRF 令牌
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/E401'
+        '503':
+          $ref: '#/components/responses/E503'
+  /ops/nodes/{id}:
+    get:
+      tags:
+      - 运维入口
+      summary: 是否可以打开运维入口
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - available
+                properties:
+                  available:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+  /ops/nodes/{id}/sessions:
+    post:
+      tags:
+      - 运维入口
+      summary: 取得堡垒机地址
+      description: 地址不含令牌。未配置堡垒机、只读用户、设备未核验、授权到期或审计异常时拒绝。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - ticket
+              properties:
+                ticket:
+                  type: string
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - url
+                - auditId
+                properties:
+                  url:
+                    type: string
+                  auditId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /admin/devices:
+    get:
+      tags:
+      - 管理
+      summary: 全部设备
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDevices'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+  /admin/devices/{id}/approve:
+    post:
+      tags:
+      - 管理
+      summary: 审核设备
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - groupId
+              - gateway
+              - verified
+              properties:
+                name:
+                  type: string
+                groupId:
+                  type: string
+                gateway:
+                  type: string
+                verified:
+                  type: boolean
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /admin/devices/{id}/group:
+    post:
+      tags:
+      - 管理
+      summary: 修改名称与分组
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - groupId
+              properties:
+                name:
+                  type: string
+                groupId:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /admin/devices/{id}/revoke:
+    post:
+      tags:
+      - 管理
+      summary: 撤销设备
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /admin/maintenance:
+    get:
+      tags:
+      - 管理
+      summary: 维护期列表
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Maintenance'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+    post:
+      tags:
+      - 管理
+      summary: 新建维护期
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - nodeIds
+              - durationMin
+              - reason
+              properties:
+                nodeIds:
+                  type: array
+                  items:
+                    type: string
+                durationMin:
+                  type: integer
+                  minimum: 5
+                  maximum: 10080
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /admin/maintenance/{id}/end:
+    post:
+      tags:
+      - 管理
+      summary: 提前结束维护期
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /admin/audit:
+    get:
+      tags:
+      - 管理
+      summary: 审计记录
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditRecord'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+  /admin/assist:
+    get:
+      tags:
+      - AI 接入
+      summary: 密钥与安装命令
+      description: 不含密钥与安装码原文。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistOverview'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+  /admin/assist/keys:
+    post:
+      tags:
+      - AI 接入
+      summary: 新建接入密钥
+      description: 密钥只返回这一次。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - scopes
+              - groupIds
+              - days
+              properties:
+                name:
+                  type: string
+                  maxLength: 32
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                    - read
+                    - install
+                    - organize
+                groupIds:
+                  type: array
+                  items:
+                    type: string
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - key
+                - mcpUrl
+                properties:
+                  key:
+                    type: string
+                  mcpUrl:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /admin/assist/keys/{id}/revoke:
+    post:
+      tags:
+      - AI 接入
+      summary: 撤销接入密钥
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /admin/assist/installs:
+    post:
+      tags:
+      - AI 接入
+      summary: 生成安装命令
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - kind
+              - groupId
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - agent
+                  - collector
+                name:
+                  type: string
+                  maxLength: 48
+                groupId:
+                  type: string
+                uses:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                minutes:
+                  type: integer
+                  minimum: 5
+                  maximum: 1440
+                mount:
+                  type: string
+                interface:
+                  type: string
+                arch:
+                  type: string
+                  enum:
+                  - ''
+                  - armv5te-soft
+                  - armv7a-hard
+                  - aarch64
+                  - x86_64
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - command
+                - expiresAt
+                - uses
+                properties:
+                  id:
+                    type: string
+                  command:
+                    type: string
+                  expiresAt:
+                    type: string
+                    format: date-time
+                  uses:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /admin/assist/installs/{id}/revoke:
+    post:
+      tags:
+      - AI 接入
+      summary: 作废安装命令
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - session: []
+        csrf: []
+  /enroll:
+    post:
+      tags:
+      - AI 接入
+      summary: 用安装码换取本机凭据
+      description: 由安装脚本调用。返回逐行的 `名称=值`。安装码无效、到期或用完时返回 410。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              - machine
+              properties:
+                code:
+                  type: string
+                hostname:
+                  type: string
+                machine:
+                  type: string
+                  description: 机器标识，用于识别同一台机器重试
+                interface:
+                  type: string
+                  description: 默认路由网卡
+      responses:
+        '200':
+          description: 成功
+          content:
+            text/plain:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '429':
+          $ref: '#/components/responses/E429'
+        '503':
+          $ref: '#/components/responses/E503'
+        '410':
+          description: 安装码无效、已到期或已用完
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+  /mcp:
+    servers:
+    - url: /
+    post:
+      tags:
+      - AI 接入
+      summary: MCP 接口
+      description: MCP Streamable HTTP，无状态，只支持 POST。工具说明由 tools/list 返回，见 docs/ai-access.md。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/E401'
+        '429':
+          $ref: '#/components/responses/E429'
+      security:
+      - assistKey: []
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-litemon
+    csrf:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+    assistKey:
+      type: http
+      scheme: bearer
+  responses:
+    E400:
+      description: 请求参数无效
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    E401:
+      description: 未登录，或会话、密钥已失效
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    E403:
+      description: 缺少或错误的 CSRF 令牌、跨站请求，或操作被拒绝
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    E404:
+      description: 不存在或无权访问，两者不作区分
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    E429:
+      description: 超过频率限制，见 Retry-After
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    E503:
+      description: 监控中心暂时不可用
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+    Group:
+      type: object
+      required:
+      - id
+      - name
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    SourceHealth:
+      type: object
+      required:
+      - status
+      - lastSuccessAt
+      - affected
+      - message
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - degraded
+          - down
+        lastSuccessAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        affected:
+          type: array
+          items:
+            type: string
+          description: 中断的采集网关
+        message:
+          type: string
+    Node:
+      type: object
+      required:
+      - id
+      - name
+      - state
+      - intervalSec
+      - asOf
+      - cpuPct
+      - memPct
+      - memEstimated
+      - diskPct
+      - diskState
+      - diskMount
+      - diskAvailBytes
+      - rxBps
+      - txBps
+      - uptimeSec
+      - groups
+      - capabilities
+      - maintenance
+      - stale
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        state:
+          type: string
+          enum:
+          - online
+          - delayed
+          - offline
+          - source_error
+          - pending
+          - reachable
+        intervalSec:
+          type: integer
+        asOf:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        cpuPct:
+          type:
+          - number
+          - 'null'
+        memPct:
+          type:
+          - number
+          - 'null'
+        memEstimated:
+          type: boolean
+          description: 旧内核缺少 MemAvailable 时按估算公式得出
+        diskPct:
+          type:
+          - number
+          - 'null'
+        diskState:
+          type: string
+          enum:
+          - ok
+          - readonly
+          - missing
+          - error
+          - unknown
+        diskMount:
+          type: string
+        diskAvailBytes:
+          type:
+          - number
+          - 'null'
+        rxBps:
+          type:
+          - number
+          - 'null'
+        txBps:
+          type:
+          - number
+          - 'null'
+        uptimeSec:
+          type:
+          - number
+          - 'null'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        capabilities:
+          type: array
+          items:
+            type: string
+        maintenance:
+          type: boolean
+        stale:
+          type: boolean
+          description: 来源异常，数值为最近一次成功读取的旧值
+      description: 数值为 null 表示未知或未采集，不得当作零
+    NodeDetail:
+      allOf:
+      - $ref: '#/components/schemas/Node'
+      - type: object
+        required:
+        - verified
+        - sourceHealth
+        properties:
+          verified:
+            type: boolean
+          sourceHealth:
+            $ref: '#/components/schemas/SourceHealth'
+    NodePage:
+      type: object
+      required:
+      - items
+      - nextCursor
+      - asOf
+      - sourceHealth
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Node'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+        asOf:
+          type: string
+          format: date-time
+        sourceHealth:
+          $ref: '#/components/schemas/SourceHealth'
+    History:
+      type: object
+      required:
+      - id
+      - range
+      - from
+      - to
+      - asOf
+      - series
+      properties:
+        id:
+          type: string
+        range:
+          type: string
+          enum:
+          - 1h
+          - 24h
+          - 7d
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        asOf:
+          type: string
+          format: date-time
+        series:
+          type: array
+          items:
+            type: object
+            required:
+            - metric
+            - unit
+            - intervalSec
+            - downsampled
+            - points
+            properties:
+              metric:
+                type: string
+                enum:
+                - cpuPct
+                - memPct
+                - diskPct
+                - rxBps
+                - txBps
+              unit:
+                type: string
+              intervalSec:
+                type: integer
+              downsampled:
+                type: boolean
+              points:
+                type: array
+                maxItems: 600
+                description: '[Unix 毫秒, 数值]。数值为 null 表示曲线在此断开'
+                items:
+                  type: array
+                  minItems: 2
+                  maxItems: 2
+                  prefixItems:
+                  - type: integer
+                  - type:
+                    - number
+                    - 'null'
+    Alert:
+      type: object
+      required:
+      - id
+      - nodeId
+      - nodeName
+      - groups
+      - event
+      - severity
+      - status
+      - startedAt
+      - resolvedAt
+      - durationSec
+      - suppressed
+      - summary
+      properties:
+        id:
+          type: string
+        nodeId:
+          type: string
+        nodeName:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        event:
+          type: string
+        severity:
+          type: string
+          enum:
+          - unclassified
+          - info
+          - warning
+          - average
+          - high
+          - disaster
+        status:
+          type: string
+          enum:
+          - active
+          - resolved
+        startedAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        durationSec:
+          type: integer
+        suppressed:
+          type: boolean
+        summary:
+          type: string
+    AlertPage:
+      type: object
+      required:
+      - items
+      - asOf
+      - sourceHealth
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Alert'
+        asOf:
+          type: string
+          format: date-time
+        sourceHealth:
+          $ref: '#/components/schemas/SourceHealth'
+    Site:
+      type: object
+      required:
+      - name
+      - description
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+    Session:
+      type: object
+      required:
+      - user
+      - groups
+      - csrfToken
+      - site
+      properties:
+        user:
+          type: object
+          required:
+          - id
+          - username
+          - role
+          properties:
+            id:
+              type: string
+            username:
+              type: string
+            role:
+              type: string
+              enum:
+              - admin
+              - viewer
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        csrfToken:
+          type: string
+        site:
+          $ref: '#/components/schemas/Site'
+    AdminDevices:
+      type: object
+      required:
+      - items
+      - gateways
+      - groups
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - name
+            - status
+            - groups
+            - source
+            - gateway
+            - verified
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              status:
+                type: string
+                enum:
+                - pending
+                - active
+                - revoked
+              groups:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Group'
+              source:
+                type: string
+              gateway:
+                type: string
+              verified:
+                type: boolean
+        gateways:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+    Maintenance:
+      type: object
+      required:
+      - id
+      - reason
+      - startsAt
+      - endsAt
+      - nodes
+      properties:
+        id:
+          type: string
+        reason:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        nodes:
+          type: array
+          items:
+            type: string
+    AuditRecord:
+      type: object
+      required:
+      - time
+      - auditId
+      - event
+      - actor
+      - target
+      - ticket
+      - result
+      - detail
+      properties:
+        time:
+          type: string
+          format: date-time
+        auditId:
+          type: string
+        event:
+          type: string
+        actor:
+          type: string
+        target:
+          type: string
+        ticket:
+          type: string
+        result:
+          type: string
+          enum:
+          - requested
+          - success
+          - denied
+          - failed
+          description: requested 表示只记录了操作意图
+        detail:
+          type: string
+    AssistOverview:
+      oneOf:
+      - type: object
+        required:
+        - enabled
+        properties:
+          enabled:
+            const: false
+      - type: object
+        required:
+        - enabled
+        - keys
+        - installs
+        - groups
+        - agent
+        - collector
+        - architectures
+        - mcpUrl
+        properties:
+          enabled:
+            const: true
+          keys:
+            type: array
+            items:
+              type: object
+              required:
+              - id
+              - name
+              - scopes
+              - groups
+              - createdBy
+              - createdAt
+              - expiresAt
+              - lastUsedAt
+              - revokedAt
+              properties:
+                id:
+                  type: string
+                name:
+                  type: string
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                    - read
+                    - install
+                    - organize
+                groups:
+                  type: array
+                  items:
+                    type: string
+                createdBy:
+                  type: string
+                createdAt:
+                  type: string
+                  format: date-time
+                expiresAt:
+                  type: string
+                  format: date-time
+                lastUsedAt:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                revokedAt:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+          installs:
+            type: array
+            items:
+              type: object
+              required:
+              - id
+              - keyId
+              - groupId
+              - mount
+              - interface
+              - kind
+              - name
+              - groupName
+              - createdBy
+              - maxUses
+              - uses
+              - createdAt
+              - expiresAt
+              - revokedAt
+              properties:
+                id:
+                  type: string
+                keyId:
+                  type: string
+                  description: 由哪个密钥创建，管理员创建时为空
+                groupId:
+                  type: string
+                mount:
+                  type: string
+                interface:
+                  type: string
+                kind:
+                  type: string
+                  enum:
+                  - agent
+                  - collector
+                name:
+                  type: string
+                groupName:
+                  type: string
+                createdBy:
+                  type: string
+                maxUses:
+                  type: integer
+                uses:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                    - nodeId
+                    - name
+                    - at
+                    properties:
+                      nodeId:
+                        type: string
+                      name:
+                        type: string
+                      at:
+                        type: string
+                        format: date-time
+                createdAt:
+                  type: string
+                  format: date-time
+                expiresAt:
+                  type: string
+                  format: date-time
+                revokedAt:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+          groups:
+            type: array
+            items:
+              $ref: '#/components/schemas/Group'
+          agent:
+            type: boolean
+          collector:
+            type: boolean
+          architectures:
+            type: array
+            items:
+              type: string
+          mcpUrl:
+            type: string

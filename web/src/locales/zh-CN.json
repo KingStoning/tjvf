@@ -347,8 +347,8 @@
 			},
 			"scopeHint": {
 				"read": "设备状态、历史与告警。",
-				"install": "生成和取消安装命令。",
-				"organize": "审核待接入设备，修改名称与分组。"
+				"install": "生成和取消安装命令，审核待接入设备。",
+				"organize": "修改设备名称与分组。"
 			},
 			"validity": "有效期",
 			"days_one": "{{count}} 天",

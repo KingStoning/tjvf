@@ -34,9 +34,17 @@ check_space() { # 目录 最少可用 KiB
 	fi
 }
 
+# 默认路由所在的网卡，优先 IPv4。
+default_interface() {
+	{
+		awk '$2 == "00000000" && $8 == "00000000" { print $1 }' /proc/net/route
+		awk '$1 ~ /^0+$/ && $2 == "00" && $NF != "lo" { print $NF }' /proc/net/ipv6_route 2>/dev/null
+	} | head -n 1 | tr -cd 'A-Za-z0-9._:@-'
+}
+
 # 领取本机凭据。安装码只经标准输入传给 curl，不出现在进程列表中。
-redeem() { # 机器标识
-	status=$(printf '{"code":"%s","hostname":"%s","machine":"%s"}' "$code" "$(plain "$name")" "$1" |
+redeem() { # 机器标识 默认网卡
+	status=$(printf '{"code":"%s","hostname":"%s","machine":"%s","interface":"%s"}' "$code" "$(plain "$name")" "$1" "$2" |
 		curl -sS --max-time 40 -o "$work/reply" -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @- "$server/api/v1/enroll") ||
 		die "无法连接 $server"
 	if [ "$status" != 200 ]; then
@@ -92,7 +100,7 @@ agent() {
 	install_package
 	# 软件包就绪后才使用安装码，避免下载失败时浪费一次。
 	mac=$(cat /sys/class/net/*/address 2>/dev/null | grep -v '^00:00:00:00:00:00$' | sort | head -n 1)
-	redeem "$(cat /etc/machine-id 2>/dev/null)/$(plain "$(hostname)")/$mac"
+	redeem "$(cat /etc/machine-id 2>/dev/null)/$(plain "$(hostname)")/$mac" "$(default_interface)"
 
 	if [ -f "$CONF" ] && ! ours; then
 		cp -p "$CONF" "$CONF.before-litemon"
@@ -155,7 +163,7 @@ pack() {
 		actual=$(shasum -a 256 "$work/pack/litemon-collector" | cut -d' ' -f1)
 	fi
 	[ -n "$expected" ] && [ "$expected" = "$actual" ] || die "采集器校验和不一致"
-	redeem "pack/$(plain "$(hostname)")/$(plain "$(pwd)")/$(plain "$packdir")"
+	redeem "pack/$(plain "$(hostname)")/$(plain "$(pwd)")/$(plain "$packdir")" ""
 	cat >"$work/pack/litemon.conf" <<EOF
 device_id=$(field node_id)
 key=$(field key)
