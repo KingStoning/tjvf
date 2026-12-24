@@ -31,16 +31,21 @@ func NewClient(baseURL string, timeout time.Duration) *Client {
 	}
 }
 
-// Resolve 核验请求携带的 Cookie。
-func (c *Client) Resolve(ctx context.Context, cookie string) (*Principal, error) {
-	if cookie == "" {
+// Resolve 核验请求携带的 Cookie 或接入密钥。
+func (c *Client) Resolve(ctx context.Context, header http.Header) (*Principal, error) {
+	cookie, bearer := header.Get("Cookie"), header.Get("Authorization")
+	if cookie == "" && bearer == "" {
 		return nil, ErrUnauthenticated
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Cookie", cookie)
+	if bearer != "" {
+		req.Header.Set("Authorization", bearer)
+	} else {
+		req.Header.Set("Cookie", cookie)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrIdentityUnavailable, err)

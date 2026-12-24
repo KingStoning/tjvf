@@ -225,8 +225,10 @@ describe("管理", () => {
 		await user.click(dialog.getByRole("button", { name: "审核通过" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-		await user.click(screen.getByRole("button", { name: /调整分组.*001/ }));
+		await user.click(screen.getByRole("button", { name: /编辑.*001/ }));
 		dialog = within(await screen.findByRole("dialog"));
+		await user.clear(dialog.getByLabelText("别名"));
+		await user.type(dialog.getByLabelText("别名"), "一号终端");
 		await user.selectOptions(dialog.getByLabelText("分组"), "VPS");
 		await user.click(dialog.getByRole("button", { name: "保存" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -236,9 +238,78 @@ describe("管理", () => {
 		await user.type(dialog.getByLabelText("原因"), "报废");
 		await user.click(dialog.getByRole("button", { name: "撤销" }));
 		expect(await screen.findByText("已撤销")).toBeVisible();
+		expect(screen.getAllByText("一号终端")[0]).toBeVisible();
 
 		await user.click(screen.getByRole("button", { name: "审计" }));
 		expect(await screen.findByText("撤销设备")).toBeVisible();
+	});
+
+	it("新建与撤销 AI 接入密钥，密钥只显示一次", async () => {
+		const { user, requests } = renderApp("/admin", { count: 3 });
+		await user.click(await screen.findByRole("button", { name: "AI 接入" }));
+		await user.click(await screen.findByRole("button", { name: "新建密钥" }));
+		let dialog = within(await screen.findByRole("dialog"));
+		const create = dialog.getByRole("button", { name: "生成" });
+		await user.type(dialog.getByLabelText(/^名称/), "运维助手");
+		expect(create).toBeDisabled();
+		await user.click(dialog.getByLabelText("VPS"));
+		await user.click(dialog.getByLabelText(/^整理/));
+		await user.click(create);
+		expect(await screen.findByText(/Bearer lmk_example/)).toBeVisible();
+		const sent = requests.find((r) => r.path.endsWith("/assist/keys"));
+		expect(JSON.parse(String(sent?.init?.body))).toEqual({
+			name: "运维助手",
+			scopes: ["read", "install"],
+			groupIds: ["23"],
+			days: 30,
+		});
+		await user.click(screen.getByRole("button", { name: "复制" }));
+		expect(await navigator.clipboard.readText()).toContain("lmk_example");
+		await user.click(screen.getByRole("button", { name: "完成" }));
+		expect(screen.queryByText(/lmk_example/)).toBeNull();
+
+		await user.click(screen.getByRole("button", { name: /撤销.*运维助手/ }));
+		dialog = within(await screen.findByRole("dialog"));
+		await user.click(dialog.getByRole("button", { name: "撤销" }));
+		expect(await screen.findByText("已撤销")).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "审计" }));
+		expect(await screen.findByText("撤销 AI 密钥")).toBeVisible();
+	});
+
+	it("生成主机与旧固件的安装命令", async () => {
+		const { user } = renderApp("/admin", { count: 3 });
+		await user.click(await screen.findByRole("button", { name: "AI 接入" }));
+		const open = async () => {
+			await user.click(
+				await screen.findByRole("button", { name: "生成安装命令" }),
+			);
+			return within(await screen.findByRole("dialog"));
+		};
+		let dialog = await open();
+		await user.selectOptions(dialog.getByLabelText("分组"), "VPS");
+		await user.type(dialog.getByLabelText(/^设备名称/), "香港 {n}");
+		await user.clear(dialog.getByLabelText("可安装台数"));
+		await user.type(dialog.getByLabelText("可安装台数"), "3");
+		await user.click(dialog.getByRole("button", { name: "生成" }));
+		expect(await screen.findByText(/LITEMON_CODE=lmi_example/)).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "完成" }));
+		expect(await screen.findByText("0 / 3")).toBeVisible();
+
+		dialog = await open();
+		await user.selectOptions(dialog.getByLabelText("类型"), "collector");
+		expect(dialog.queryByLabelText("可安装台数")).toBeNull();
+		await user.selectOptions(dialog.getByLabelText("分组"), "旧固件");
+		await user.selectOptions(dialog.getByLabelText(/^架构/), "armv5te-soft");
+		await user.click(dialog.getByRole("button", { name: "生成" }));
+		expect(await screen.findByText(/--arch armv5te-soft/)).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "完成" }));
+
+		await user.click(
+			screen.getByRole("button", { name: /撤销.*VPS的安装命令/ }),
+		);
+		dialog = within(await screen.findByRole("dialog"));
+		await user.click(dialog.getByRole("button", { name: "撤销" }));
+		expect(await screen.findByText("已撤销")).toBeVisible();
 	});
 
 	it("新建与提前结束维护期", async () => {

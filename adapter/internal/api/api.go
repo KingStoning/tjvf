@@ -26,7 +26,7 @@ const (
 
 // Resolver 核验请求携带的会话。
 type Resolver interface {
-	Resolve(ctx context.Context, cookie string) (*authz.Principal, error)
+	Resolve(ctx context.Context, header http.Header) (*authz.Principal, error)
 }
 
 // Server 持有接口依赖。
@@ -114,7 +114,7 @@ type view struct {
 
 func (s *Server) guard(next func(http.ResponseWriter, *http.Request, view)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		p, err := s.Auth.Resolve(r.Context(), r.Header.Get("Cookie"))
+		p, err := s.Auth.Resolve(r.Context(), r.Header)
 		switch {
 		case errors.Is(err, authz.ErrUnauthenticated):
 			httpx.Error(w, http.StatusUnauthorized, "unauthenticated", "请先登录")

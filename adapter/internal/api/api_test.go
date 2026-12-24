@@ -98,7 +98,8 @@ type fakeAuth struct {
 	by map[string]*authz.Principal
 }
 
-func (a *fakeAuth) Resolve(_ context.Context, cookie string) (*authz.Principal, error) {
+func (a *fakeAuth) Resolve(_ context.Context, header http.Header) (*authz.Principal, error) {
+	cookie := header.Get("Cookie")
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if cookie == "identity-down" {

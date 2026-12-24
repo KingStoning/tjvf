@@ -2,6 +2,9 @@ import { isUnauthorizedError, requestJson } from "@/lib/http";
 import type {
 	AdminDevices,
 	AlertPage,
+	AssistInstallRequest,
+	AssistOverview,
+	AssistScope,
 	AuditRecord,
 	History,
 	HistoryMetric,
@@ -122,8 +125,10 @@ export const approveDevice = (
 	body: { name: string; groupId: string; gateway: string; verified: boolean },
 ) => post(`/admin/devices/${id(nodeId)}/approve`, body);
 
-export const changeDeviceGroup = (nodeId: string, groupId: string) =>
-	post(`/admin/devices/${id(nodeId)}/group`, { groupId });
+export const editDevice = (
+	nodeId: string,
+	body: { name: string; groupId: string },
+) => post(`/admin/devices/${id(nodeId)}/group`, body);
 
 export const revokeDevice = (nodeId: string, reason: string) =>
 	post(`/admin/devices/${id(nodeId)}/revoke`, { reason });
@@ -139,6 +144,28 @@ export const createMaintenance = (body: {
 
 export const endMaintenance = (maintenanceId: string) =>
 	post(`/admin/maintenance/${id(maintenanceId)}/end`);
+
+export const fetchAssist = (signal?: AbortSignal) =>
+	get<AssistOverview>("/admin/assist", signal);
+
+export const createAssistKey = (body: {
+	name: string;
+	scopes: AssistScope[];
+	groupIds: string[];
+	days: number;
+}) => post<{ key: string; mcpUrl: string }>("/admin/assist/keys", body);
+
+export const revokeAssistKey = (keyId: string) =>
+	post(`/admin/assist/keys/${id(keyId)}/revoke`);
+
+export const createInstall = (body: AssistInstallRequest) =>
+	post<{ id: string; command: string; expiresAt: string; uses: number }>(
+		"/admin/assist/installs",
+		body,
+	);
+
+export const revokeInstall = (installId: string) =>
+	post(`/admin/assist/installs/${id(installId)}/revoke`);
 
 export const fetchAudit = (signal?: AbortSignal) =>
 	get<{ items: AuditRecord[] }>("/admin/audit", signal);

@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import TabSwitch from "@/components/TabSwitch";
+import { AssistPanel } from "@/features/admin/AssistPanel";
 import { AuditPanel } from "@/features/admin/AuditPanel";
 import { Devices } from "@/features/admin/Devices";
 import { MaintenancePanel } from "@/features/admin/MaintenancePanel";
 
 const PANELS = {
 	devices: Devices,
+	assist: AssistPanel,
 	maintenance: MaintenancePanel,
 	audit: AuditPanel,
 };

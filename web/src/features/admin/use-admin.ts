@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { fetchAdminDevices, fetchAudit, fetchMaintenance } from "@/lib/api";
+import {
+	fetchAdminDevices,
+	fetchAssist,
+	fetchAudit,
+	fetchMaintenance,
+} from "@/lib/api";
 
 const refresh = {
 	refetchInterval: 30_000,
@@ -22,6 +27,13 @@ export const useMaintenance = () =>
 		...refresh,
 	});
 
+export const useAssist = () =>
+	useQuery({
+		queryKey: ["admin", "assist"],
+		queryFn: ({ signal }) => fetchAssist(signal),
+		...refresh,
+	});
+
 export const useAudit = () =>
 	useQuery({
 		queryKey: ["admin", "audit"],
@@ -30,8 +42,8 @@ export const useAudit = () =>
 	});
 
 /** 管理操作：成功后刷新管理数据与设备列表。失败原因由调用处显示。 */
-export function useAdminAction<Input>(
-	action: (input: Input) => Promise<unknown>,
+export function useAdminAction<Input, Output>(
+	action: (input: Input) => Promise<Output>,
 ) {
 	const client = useQueryClient();
 	const { t } = useTranslation();

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/KingStoning/tjvf/adapter/internal/config"
+	"github.com/KingStoning/tjvf/adapter/internal/onboard"
 	"github.com/KingStoning/tjvf/adapter/internal/provision"
 )
 
@@ -50,6 +51,7 @@ func run(args []string) error {
 			DisplayGroups: c.List("DISPLAY_GROUPS", "旧固件,新固件,VPS"),
 			TemplateDir:   c.String("TEMPLATE_DIR", "/templates"),
 			TokenOut:      c.String("ZABBIX_TOKEN_FILE", ""),
+			AssistOut:     c.Optional("ZABBIX_ASSIST_TOKEN_FILE"),
 		}
 		if c.Optional("AGENT_ENROLL_PSK_FILE") != "" {
 			cfg.EnrollPSK = c.Secret("AGENT_ENROLL_PSK")
@@ -68,7 +70,7 @@ func run(args []string) error {
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	switch args[0] {
 	case "device":
-		var d provision.Device
+		var d onboard.Device
 		fs.StringVar(&d.ID, "id", "", "稳定设备 ID")
 		fs.StringVar(&d.Name, "name", "", "展示别名")
 		fs.StringVar(&d.Group, "group", "", "展示分组")

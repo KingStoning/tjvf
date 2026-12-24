@@ -238,6 +238,7 @@
 		"staleList": "Refresh failed, showing earlier content: {{reason}}",
 		"tabs": {
 			"devices": "Devices",
+			"assist": "AI access",
 			"maintenance": "Maintenance",
 			"audit": "Audit"
 		},
@@ -259,13 +260,13 @@
 			"no": "No",
 			"chooseGroup": "Choose a group",
 			"approve": "Approve",
-			"group": "Change group",
+			"group": "Edit",
 			"revoke": "Revoke",
 			"approveTitle": "Approve device {{id}}",
 			"approveHint": "Data is accepted from now on, and users of the chosen group can see the device.",
 			"verifiedLabel": "Verified for operations",
 			"verifiedHint": "Model, recovery method and management authorisation are confirmed. Unverified devices never get an operations link.",
-			"groupTitle": "Change the group of {{name}}",
+			"groupTitle": "Edit {{name}}",
 			"groupHint": "Only authorised users of the new group can see this device.",
 			"revokeTitle": "Revoke {{name}}",
 			"revokeHint": "Data is rejected at once and the device leaves the panel. History is kept and the device can be approved again."
@@ -299,8 +300,9 @@
 				"logout": "Sign out",
 				"device": {
 					"approve": "Approve device",
-					"group": "Change group",
-					"revoke": "Revoke device"
+					"group": "Change name or group",
+					"revoke": "Revoke device",
+					"enroll": "Enroll device"
 				},
 				"maintenance": {
 					"create": "Start maintenance",
@@ -308,6 +310,16 @@
 				},
 				"ops": {
 					"open": "Open operations link"
+				},
+				"assist": {
+					"key": {
+						"create": "Create AI key",
+						"revoke": "Revoke AI key"
+					},
+					"install": {
+						"create": "Create install command",
+						"revoke": "Revoke install command"
+					}
 				}
 			},
 			"results": {
@@ -316,6 +328,85 @@
 				"denied": "Denied",
 				"failed": "Failed"
 			}
+		},
+		"assist": {
+			"disabled": "AI access is not enabled. Set the assistant token file as described in the deployment guide.",
+			"keys": "Access keys",
+			"keysHint": "Let AI assistants such as Claude view devices, create install commands, rename and group.",
+			"createKey": "New key",
+			"createKeyHint": "The AI can only act on devices in the selected groups. Every action is audited.",
+			"noKeys": "No keys yet",
+			"installs": "Install commands",
+			"installsHint": "Run on the target machine. It is named, grouped and starts reporting automatically.",
+			"createInstall": "Create install command",
+			"createInstallHint": "The command contains a one-time code that stops working once used up or expired.",
+			"noInstalls": "No install commands yet",
+			"notConfigured": "No reporting address is configured. Set AGENT_SERVER or LOCAL_GATEWAY_ADDR in the deployment settings first.",
+			"name": "Name",
+			"keyNameHint": "Shown as the actor in the audit log, for example ops assistant.",
+			"status": "Status",
+			"scopes": "Permissions",
+			"groups": "Allowed groups",
+			"scope": {
+				"read": "View",
+				"install": "Install",
+				"organize": "Organize"
+			},
+			"scopeHint": {
+				"read": "Device status, history and alerts.",
+				"install": "Create and cancel install commands.",
+				"organize": "Approve pending devices, change names and groups."
+			},
+			"validity": "Valid for",
+			"days_one": "{{count}} day",
+			"days_other": "{{count}} days",
+			"hours_one": "{{count}} hour",
+			"hours_other": "{{count}} hours",
+			"expiresAt": "Expires",
+			"lastUsed": "Last used",
+			"createdBy": "Created by",
+			"installed": "Installed",
+			"kind": "Type",
+			"kinds": {
+				"agent": "Linux host",
+				"collector": "Old firmware"
+			},
+			"kindOption": {
+				"agent": "Linux host (Ubuntu, Debian, RHEL family)",
+				"collector": "Old firmware (offline package)"
+			},
+			"deviceName": "Device name",
+			"deviceNameHint": "Defaults to the hostname. For several machines use {hostname} or {n}.",
+			"uses": "Number of machines",
+			"arch": "Architecture",
+			"archHint": "Run uname -m on the device if unsure.",
+			"chooseArch": "Choose an architecture",
+			"mount": "Data mount point",
+			"mountHint": "Defaults to /.",
+			"interface": "Network interface",
+			"interfaceHint": "Chosen automatically if empty.",
+			"create": "Create",
+			"revoke": "Revoke",
+			"installOf": "install command for {{group}}",
+			"statuses": {
+				"active": "Active",
+				"revoked": "Revoked",
+				"expired": "Expired",
+				"used": "Used up"
+			},
+			"keyReady": "Key created",
+			"keyReadyHint": "Shown only once, so save it now. Run this on a computer with Claude Code; for other AI tools use the address and header in the command.",
+			"installReady": "Install command created",
+			"installReadyAgent": "Shown only once, valid until {{time}}. Run as root on the target machine.",
+			"installReadyCollector": "Shown only once, valid until {{time}}. Run on a computer that can reach this dashboard, then copy the folder to the device.",
+			"copy": "Copy",
+			"copied": "Copied",
+			"copyFailed": "Clipboard unavailable. Select and copy the text manually",
+			"done": "Done",
+			"revokeKeyTitle": "Revoke key {{name}}",
+			"revokeKeyHint": "The AI using this key loses access immediately, and its unused install commands stop working. Connected devices are not affected.",
+			"revokeInstallTitle": "Revoke install command",
+			"revokeInstallHint": "Machines not yet installed can no longer use it. Connected devices are not affected."
 		}
 	},
 	"command": {

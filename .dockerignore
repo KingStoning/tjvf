@@ -7,6 +7,8 @@
 !web
 !deploy/edge
 !deploy/backup
+!deploy/install
+!collector/init
 **/*_test.go
 **/node_modules
 **/dist

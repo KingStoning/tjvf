@@ -12,7 +12,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { approveDevice, changeDeviceGroup, revokeDevice } from "@/lib/api";
+import { approveDevice, editDevice, revokeDevice } from "@/lib/api";
 import { UNKNOWN } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AdminDevice, AdminDevices } from "@/types/api";
@@ -253,8 +253,11 @@ function ApproveForm({ device, options, onClose }: FormProps) {
 
 function GroupForm({ device, options, onClose }: FormProps) {
 	const { t } = useTranslation();
+	const [name, setName] = useState(device.name);
 	const [groupId, setGroupId] = useState(device.groups[0]?.id ?? "");
-	const action = useAdminAction(() => changeDeviceGroup(device.id, groupId));
+	const action = useAdminAction(() =>
+		editDevice(device.id, { name: name.trim(), groupId }),
+	);
 	return (
 		<ActionDialog
 			title={t("admin.devices.groupTitle", { name: device.name })}
@@ -265,6 +268,14 @@ function GroupForm({ device, options, onClose }: FormProps) {
 			onSubmit={() => action.mutate(undefined, { onSuccess: onClose })}
 			onClose={onClose}
 		>
+			<Field label={t("admin.devices.alias")}>
+				<Input
+					required
+					maxLength={64}
+					value={name}
+					onChange={(e) => setName(e.target.value)}
+				/>
+			</Field>
 			<GroupSelect value={groupId} onChange={setGroupId} options={options} />
 		</ActionDialog>
 	);

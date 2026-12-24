@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/KingStoning/tjvf/adapter/internal/assist"
 	"github.com/KingStoning/tjvf/adapter/internal/audit"
 	"github.com/KingStoning/tjvf/adapter/internal/authz"
 	"github.com/KingStoning/tjvf/adapter/internal/httpx"
@@ -30,6 +31,7 @@ import (
 var Methods = []string{
 	"user.login", "user.logout", "user.get", "hostgroup.get", "host.get", "host.update",
 	"trigger.get", "trigger.update", "maintenance.get", "maintenance.create", "maintenance.update",
+	"host.create", "template.get", // 仅接入助手账号有权调用
 }
 
 const maxRemembered = 2000
@@ -64,6 +66,7 @@ type Server struct {
 	LoginIP       *ratelimit.Limiter
 	LoginUser     *ratelimit.Limiter
 	Now           func() time.Time
+	Assist        *Assist      // 为空表示未启用 AI 接入与一键安装
 	remembered    sync.Map     // 会话指纹 -> remembered
 	downUntil     atomic.Int64 // 上游故障后短时间内直接沿用，避免每个请求都等到超时
 }
@@ -94,6 +97,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/admin/maintenance", s.write(s.admin(s.createMaintenance)))
 	mux.HandleFunc("POST /api/v1/admin/maintenance/{id}/end", s.write(s.admin(s.endMaintenance)))
 	mux.HandleFunc("GET /api/v1/admin/audit", s.read(s.admin(s.listAudit)))
+	s.assistRoutes(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { notFound(w) })
 	return mux
 }
@@ -102,6 +106,7 @@ func (s *Server) Handler() http.Handler {
 type caller struct {
 	sess      session.Session
 	principal *authz.Principal
+	key       *assist.Key // 使用 AI 接入密钥时非空
 }
 
 type handler func(http.ResponseWriter, *http.Request, caller)
@@ -168,7 +173,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (caller, b
 	if err == nil {
 		var p *authz.Principal
 		if p, err = s.resolve(r.Context(), sess); err == nil {
-			return caller{sess, p}, true
+			return caller{sess: sess, principal: p}, true
 		}
 	}
 	if errors.Is(err, session.ErrInvalid) {
@@ -190,13 +195,8 @@ func (s *Server) resolve(ctx context.Context, sess session.Session) (*authz.Prin
 			Type string `json:"type"`
 		} `json:"role"`
 	}
-	var groups []struct {
-		ID   string `json:"groupid"`
-		Name string `json:"name"`
-	}
-	var hosts []struct {
-		Host string `json:"host"`
-	}
+	var groups []groupRef
+	var hosts []hostRef
 	if s.Now().UnixNano() < s.downUntil.Load() {
 		if p := s.recall(fingerprint); p != nil {
 			return p, nil
@@ -236,6 +236,22 @@ func (s *Server) resolve(ctx context.Context, sess session.Session) (*authz.Prin
 	if t := users[0].Role.Type; t == "2" || t == "3" {
 		p.Role = authz.Admin
 	}
+	s.fillAccess(&p, groups, hosts)
+	s.downUntil.Store(0)
+	s.remember(fingerprint, p)
+	return &p, nil
+}
+
+type groupRef struct {
+	ID   string `json:"groupid"`
+	Name string `json:"name"`
+}
+
+type hostRef struct {
+	Host string `json:"host"`
+}
+
+func (s *Server) fillAccess(p *authz.Principal, groups []groupRef, hosts []hostRef) {
 	for _, g := range groups {
 		p.Groups = append(p.Groups, node.Group{ID: g.ID, Name: g.Name})
 	}
@@ -245,9 +261,6 @@ func (s *Server) resolve(ctx context.Context, sess session.Session) (*authz.Prin
 	slices.SortFunc(p.Groups, func(a, b node.Group) int {
 		return slices.Index(s.DisplayGroups, a.Name) - slices.Index(s.DisplayGroups, b.Name)
 	})
-	s.downUntil.Store(0)
-	s.remember(fingerprint, p)
-	return &p, nil
 }
 
 // recall 返回故障前最近一次核验的结果，并标记为未经实时核验。
@@ -278,6 +291,12 @@ func (s *Server) remember(key [32]byte, p authz.Principal) {
 }
 
 func (s *Server) internalPrincipal(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "" {
+		if c, ok := s.authenticateKey(w, r); ok {
+			httpx.JSON(w, http.StatusOK, c.principal)
+		}
+		return
+	}
 	if c, ok := s.authenticate(w, r); ok {
 		httpx.JSON(w, http.StatusOK, c.principal)
 	}
@@ -335,7 +354,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	s.record(audit.Record{Event: "login", Actor: p.Username, Result: "success"})
 	http.SetCookie(w, cookie)
-	httpx.JSON(w, http.StatusOK, s.sessionBody(caller{sess, p}))
+	httpx.JSON(w, http.StatusOK, s.sessionBody(caller{sess: sess, principal: p}))
 }
 
 // record 写入不阻断主流程的审计记录。管理与运维操作不使用本函数，它们在审计失败时拒绝执行。

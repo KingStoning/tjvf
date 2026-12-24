@@ -227,6 +227,15 @@ const part3 = async () => {
 	await page.getByRole("dialog").waitFor({ state: "detached" });
 	await page.getByText("已撤销").first().waitFor();
 	ok(true, "撤销后显示已撤销");
+	await page.getByRole("button", { name: "AI 接入" }).click();
+	await page.getByRole("button", { name: "新建密钥" }).click();
+	await page.getByLabel(/^名称/).fill("运维助手");
+	await page.getByLabel("VPS").check();
+	await page.getByRole("button", { name: "生成", exact: true }).click();
+	await page.getByText(/Bearer lmk_example/).waitFor();
+	await page.getByRole("button", { name: "完成" }).click();
+	await page.getByRole("cell", { name: "运维助手", exact: true }).waitFor();
+	ok(true, "新建 AI 接入密钥");
 	await page.getByRole("button", { name: "维护期" }).click();
 	await page.getByRole("button", { name: "新建维护期" }).click();
 	await page.getByRole("checkbox").first().check();

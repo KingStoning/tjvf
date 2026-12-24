@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""AI 接入与一键安装的端到端验收。
+
+用 AI 接入密钥经 MCP 生成安装命令，在带 systemd 的容器中真实执行，确认设备自动命名、入组并开始上报。
+用法：python3 tests/e2e/assist.py --image 带有 systemd 与 curl 的镜像 [--docker-arg ...]
+前提：deploy/.env 已设置 PUBLIC_URL、AGENT_SERVER=zabbix-server:10051 与 LOCAL_GATEWAY_ADDR。
+"""
+import argparse
+import http.client
+import json
+import re
+import subprocess
+import time
+import urllib.parse
+
+from stack import DEPLOY, ENV, PANEL, TLS, Report, admin, compose, secret, wait
+
+p = argparse.ArgumentParser()
+p.add_argument("--image", required=True)
+p.add_argument("--docker-arg", action="append", default=[], help="传给 docker run 的额外参数，例如代理设置")
+args = p.parse_args()
+r = Report()
+run = time.strftime("%H%M%S")
+box = f"litemon-e2e-{run}"
+ad = admin()
+groups = {g["name"]: g["id"] for g in ad.get("/session")[1]["groups"]}
+
+
+def docker(*cmd, check=True, **kw):
+    return subprocess.run(["docker", *cmd], check=check, capture_output=True, text=True, **kw)
+
+
+class Assistant:
+    """最小的 MCP 客户端。"""
+
+    def __init__(self, key):
+        self.key = key
+
+    def rpc(self, method, params=None, note=False):
+        conn = http.client.HTTPSConnection(PANEL.hostname, PANEL.port or 443, timeout=45, context=TLS)
+        body = {"jsonrpc": "2.0", "method": method, "params": params or {}} | ({} if note else {"id": 1})
+        conn.request("POST", "/mcp", json.dumps(body), {"Authorization": f"Bearer {self.key}", "Content-Type": "application/json",
+                                                       "Accept": "application/json, text/event-stream"})
+        resp = conn.getresponse()
+        raw = resp.read()
+        return resp.status, json.loads(raw) if raw else None
+
+    def tool(self, name, /, **arguments):
+        code, body = self.rpc("tools/call", {"name": name, "arguments": arguments})
+        if code != 200 or "error" in body:
+            return {"error": body}
+        result = body["result"]
+        return {"error": result["content"][0]["text"]} if result.get("isError") else result["structuredContent"]
+
+
+def key(name, scopes, only):
+    code, body = ad.post("/admin/assist/keys", {"name": name, "scopes": scopes, "groupIds": [groups[g] for g in only], "days": 1})
+    assert code == 201, body
+    return Assistant(body["key"])
+
+
+ai = key(f"验收 {run}", ["read", "install", "organize"], ["VPS", "旧固件"])
+code, hello = ai.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "e2e", "version": "1"}})
+r.check("MCP 握手", code == 200 and hello["result"]["protocolVersion"] == "2025-06-18" and ai.rpc("notifications/initialized", note=True)[0] == 202)
+tools = {t["name"] for t in ai.rpc("tools/list")[1]["result"]["tools"]}
+r.check("工具不含撤销、维护期与运维入口", len(tools) == 11 and not any(w in t for t in tools for w in ("revoke", "maintenance", "ops", "key")), len(tools))
+r.check("无效密钥被拒", Assistant("lmk_x").rpc("ping")[0] == 401)
+narrow = key(f"只读 {run}", ["read"], ["VPS"])
+r.check("只读密钥不能生成安装命令", "error" in narrow.tool("create_install_command", kind="agent", group="VPS"))
+r.check("密钥不能使用未授权的分组", "没有这个分组" in str(ai.tool("create_install_command", kind="agent", group="新固件")))
+
+made = ai.tool("create_install_command", kind="agent", group="VPS", name=f"香港入口 {run}")
+command = made["command"]
+r.check("生成安装命令，安装码不在地址中", "lmi_" in command and all("lmi_" not in part for part in command.split() if part.startswith("https://")), "")
+edge = docker("inspect", compose("ps", "-q", "edge").stdout.decode().strip(), "-f", '{{(index .NetworkSettings.Networks "litemon_public").IPAddress}}').stdout.strip()
+host = urllib.parse.urlsplit(ENV["PUBLIC_URL"]).hostname
+docker("run", "-d", "--name", box, "--hostname", "hk-node", "--privileged", "--cgroupns=host", "--tmpfs", "/run", "--network", "litemon_public",
+       "-v", "/sys/fs/cgroup:/sys/fs/cgroup:rw", "-v", f"{DEPLOY}/certs/fullchain.pem:/panel.pem:ro", "--add-host", f"{host}:{edge}", *args.docker_arg, args.image)
+try:
+    docker("network", "connect", "litemon_collect", box)
+    wait(lambda: docker("exec", box, "systemctl", "is-system-running", check=False).stdout.strip() in ("running", "degraded"), 60)
+    trusted = command.replace("curl -fsSL", "cat /panel.pem /etc/ssl/certs/ca-certificates.crt > /root/panel-ca.pem; export CURL_CA_BUNDLE=/root/panel-ca.pem; curl -fsSL", 1)
+    started = time.monotonic()
+    done = docker("exec", box, "sh", "-c", trusted, check=False)
+    print("    " + (done.stdout + done.stderr).strip().replace("\n", "\n    "))
+    r.check("在 Ubuntu 上执行安装命令", done.returncode == 0, f"{time.monotonic() - started:.0f} 秒")
+    device = ai.tool("list_installs")["installs"][0]["devices"][0]
+    mine = lambda: next((d for d in ai.tool("list_devices", query=run)["devices"]), {})
+    ok, took = wait(lambda: mine().get("state") == "online" and mine().get("cpuPct") is not None and mine().get("diskPct") is not None, 240, 5)
+    d = mine()
+    r.check("设备自动命名、入组并上报数据", ok and d["name"] == f"香港入口 {run}" and d["group"] == "VPS", f"{took} 秒 {d}")
+    conf = docker("exec", box, "cat", "/etc/zabbix/zabbix_agentd.conf").stdout
+    ports = docker("exec", box, "sh", "-c", "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null || true").stdout
+    r.check("Agent 不监听端口且只允许只读键", "StartAgents=0" in conf and "DenyKey=*" in conf and ":2742 " not in ports)
+    modes = docker("exec", box, "stat", "-c", "%a %U:%G", "/etc/zabbix/litemon.psk", "/etc/zabbix/zabbix_agentd.conf").stdout.split("\n")[:2]
+    r.check("凭据文件权限", modes == ["640 root:zabbix"] * 2, modes)
+    again = docker("exec", box, "sh", "-c", trusted, check=False)
+    r.check("同一台机器可重复执行，不产生重复设备", again.returncode == 0 and device["deviceId"] in again.stdout and ai.tool("list_devices", query=run)["count"] == 1)
+    stolen = docker("exec", box, "sh", "-c", "hostname other; " + trusted, check=False)
+    r.check("安装码不能用于第二台机器", stolen.returncode != 0 and "410" in stolen.stderr, stolen.stderr.strip())
+
+    # 旧固件离线包：在能访问面板的电脑上生成，再复制到设备。
+    pack = ai.tool("create_install_command", kind="collector", group="旧固件", name=f"旧机 {run}", arch="x86_64", mount="/")
+    done = docker("exec", "-w", "/tmp", box, "sh", "-c", pack["command"].replace("curl -fsSL", "export CURL_CA_BUNDLE=/root/panel-ca.pem; curl -fsSL", 1), check=False)
+    r.check("生成旧固件离线安装包", done.returncode == 0, (done.stdout + done.stderr).strip().split("\n")[0])
+    check = docker("exec", "-w", "/tmp/litemon-pack", box, "sh", "install-on-device.sh", "--check", check=False)
+    r.check("设备端检查不写入内容", check.returncode == 0 and docker("exec", box, "test", "-e", "/etc/litemon.conf", check=False).returncode != 0, check.stderr.strip()[-200:])
+    refuse = docker("exec", "-w", "/tmp/litemon-pack", box, "sh", "install-on-device.sh", check=False)
+    r.check("未确认恢复手段时拒绝安装", refuse.returncode != 0 and "恢复" in refuse.stderr)
+    done = docker("exec", "-w", "/tmp/litemon-pack", box, "sh", "install-on-device.sh", "--i-can-recover", check=False)
+    r.check("设备端安装并启动", done.returncode == 0, (done.stdout + done.stderr).strip().split("\n")[-2:])
+    old = lambda: next((d for d in ai.tool("list_devices", query=f"旧机 {run}")["devices"]), {})
+    ok, took = wait(lambda: old().get("state") == "online", 180, 5)
+    r.check("旧固件设备经本机网关上报", ok, f"{took} 秒 {old()}")
+
+    edited = ai.tool("update_devices", devices=[{"deviceId": device["deviceId"], "name": f"东京入口 {run}", "group": "旧固件"}, {"deviceId": "gw-01", "name": "x"}])
+    ok, _ = wait(lambda: mine().get("name") == f"东京入口 {run}" and any(d["group"] == "旧固件" and d["deviceId"] == device["deviceId"] for d in ai.tool("list_devices")["devices"]), 30)
+    r.check("AI 改名与调整分组，网关不可修改", edited["changed"] == 1 and edited["failed"] == 1 and ok)
+    r.check("总体情况与历史", ai.tool("get_overview")["total"] >= 2 and ai.tool("get_history", deviceId=device["deviceId"], range="1h")["series"][0]["sampleCount"] > 0)
+
+    keys = ad.get("/admin/assist")[1]["keys"]
+    mine_id = next(k["id"] for k in keys if k["name"] == f"验收 {run}")
+    r.check("撤销密钥后立即失效", ad.post(f"/admin/assist/keys/{mine_id}/revoke")[0] == 200 and ai.rpc("ping")[0] == 401)
+    events = {(e["event"], e["actor"]) for e in ad.get("/admin/audit")[1]["items"]}
+    r.check("审计记录 AI 的操作", {("assist.install.create", f"AI:验收 {run}"), ("device.enroll", f"AI:验收 {run}"), ("device.group", f"AI:验收 {run}")} <= events)
+    logs = compose("logs", "--no-log-prefix", "edge", "adapter", "identity", "gateway").stdout.decode()
+    r.check("日志不含密钥、安装码与设备密钥", ai.key not in logs and not re.search(r"lm[ki]_[0-9a-f]{8}", logs))
+    gone = docker("exec", box, "sh", "-c", "curl -fsSL --cacert /panel.pem " + ENV["PUBLIC_URL"] + "/install.sh | sh -s -- --uninstall", check=False)
+    r.check("卸载", gone.returncode == 0 and docker("exec", box, "test", "-e", "/etc/zabbix/litemon.psk", check=False).returncode != 0, gone.stderr.strip())
+finally:
+    docker("rm", "-f", box, check=False)
+for item in ad.get("/admin/devices")[1]["items"]:
+    if run in item["name"] and item["status"] == "active":
+        ad.post(f"/admin/devices/{item['id']}/revoke", {"reason": "测试结束"})
+r.finish()

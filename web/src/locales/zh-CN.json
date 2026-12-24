@@ -231,6 +231,7 @@
 		"staleList": "列表刷新失败，显示的是之前的内容：{{reason}}",
 		"tabs": {
 			"devices": "设备",
+			"assist": "AI 接入",
 			"maintenance": "维护期",
 			"audit": "审计"
 		},
@@ -252,13 +253,13 @@
 			"no": "未核验",
 			"chooseGroup": "请选择分组",
 			"approve": "审核通过",
-			"group": "调整分组",
+			"group": "编辑",
 			"revoke": "撤销",
 			"approveTitle": "审核设备 {{id}}",
 			"approveHint": "通过后开始接收这台设备的数据，并对所选分组的用户可见。",
 			"verifiedLabel": "已完成运维核验",
 			"verifiedHint": "已确认型号、恢复方式和管理授权。未核验的设备不开放运维入口。",
-			"groupTitle": "调整 {{name}} 的分组",
+			"groupTitle": "编辑 {{name}}",
 			"groupHint": "只有新分组的授权用户能看到这台设备。",
 			"revokeTitle": "撤销 {{name}}",
 			"revokeHint": "撤销后立即拒收这台设备的数据，并从面板移除。历史数据保留，可重新审核接入。"
@@ -292,8 +293,9 @@
 				"logout": "退出",
 				"device": {
 					"approve": "审核设备",
-					"group": "调整分组",
-					"revoke": "撤销设备"
+					"group": "修改名称或分组",
+					"revoke": "撤销设备",
+					"enroll": "自动接入"
 				},
 				"maintenance": {
 					"create": "新建维护期",
@@ -301,6 +303,16 @@
 				},
 				"ops": {
 					"open": "打开运维入口"
+				},
+				"assist": {
+					"key": {
+						"create": "新建 AI 密钥",
+						"revoke": "撤销 AI 密钥"
+					},
+					"install": {
+						"create": "生成安装命令",
+						"revoke": "撤销安装命令"
+					}
 				}
 			},
 			"results": {
@@ -309,6 +321,85 @@
 				"denied": "已拒绝",
 				"failed": "失败"
 			}
+		},
+		"assist": {
+			"disabled": "AI 接入尚未启用。请按部署说明设置接入助手的令牌文件。",
+			"keys": "接入密钥",
+			"keysHint": "让 Claude 等 AI 助手查看设备、生成安装命令、改名和分组。",
+			"createKey": "新建密钥",
+			"createKeyHint": "AI 只能操作所选分组内的设备，全部操作记入审计。",
+			"noKeys": "还没有密钥",
+			"installs": "安装命令",
+			"installsHint": "在目标机器上执行后，设备自动命名、入组并开始上报。",
+			"createInstall": "生成安装命令",
+			"createInstallHint": "命令内含一次性安装码，到期或用完后失效。",
+			"noInstalls": "还没有安装命令",
+			"notConfigured": "尚未配置上报地址，请先在部署配置中填写 AGENT_SERVER 或 LOCAL_GATEWAY_ADDR。",
+			"name": "名称",
+			"keyNameHint": "会作为操作者写入审计，例如 运维助手。",
+			"status": "状态",
+			"scopes": "权限",
+			"groups": "可操作的分组",
+			"scope": {
+				"read": "查看",
+				"install": "安装",
+				"organize": "整理"
+			},
+			"scopeHint": {
+				"read": "设备状态、历史与告警。",
+				"install": "生成和取消安装命令。",
+				"organize": "审核待接入设备，修改名称与分组。"
+			},
+			"validity": "有效期",
+			"days_one": "{{count}} 天",
+			"days_other": "{{count}} 天",
+			"hours_one": "{{count}} 小时",
+			"hours_other": "{{count}} 小时",
+			"expiresAt": "到期时间",
+			"lastUsed": "最近使用",
+			"createdBy": "创建者",
+			"installed": "已安装",
+			"kind": "类型",
+			"kinds": {
+				"agent": "Linux 主机",
+				"collector": "旧固件"
+			},
+			"kindOption": {
+				"agent": "Linux 主机（Ubuntu、Debian、RHEL 系）",
+				"collector": "旧固件（生成离线安装包）"
+			},
+			"deviceName": "设备名称",
+			"deviceNameHint": "留空时使用主机名。安装多台时可用 {hostname} 或 {n} 区分。",
+			"uses": "可安装台数",
+			"arch": "架构",
+			"archHint": "不确定时在设备上执行 uname -m 查看。",
+			"chooseArch": "请选择架构",
+			"mount": "数据分区挂载点",
+			"mountHint": "留空为 /。",
+			"interface": "网卡",
+			"interfaceHint": "留空自动选择。",
+			"create": "生成",
+			"revoke": "撤销",
+			"installOf": "{{group}}的安装命令",
+			"statuses": {
+				"active": "有效",
+				"revoked": "已撤销",
+				"expired": "已到期",
+				"used": "已用完"
+			},
+			"keyReady": "密钥已生成",
+			"keyReadyHint": "只显示这一次，请立即保存。在安装了 Claude Code 的电脑上执行即可接入；其他 AI 工具请使用命令中的地址与请求头。",
+			"installReady": "安装命令已生成",
+			"installReadyAgent": "只显示这一次，{{time}} 前有效。在目标机器上以 root 执行。",
+			"installReadyCollector": "只显示这一次，{{time}} 前有效。在能访问面板的电脑上执行，再把生成的目录复制到设备。",
+			"copy": "复制",
+			"copied": "已复制",
+			"copyFailed": "无法写入剪贴板，请手动选择并复制",
+			"done": "完成",
+			"revokeKeyTitle": "撤销密钥 {{name}}",
+			"revokeKeyHint": "使用这个密钥的 AI 立即失去访问权限，它生成且未使用的安装命令同时失效。已接入的设备不受影响。",
+			"revokeInstallTitle": "撤销安装命令",
+			"revokeInstallHint": "尚未安装的机器不能再使用这条命令。已接入的设备不受影响。"
 		}
 	},
 	"command": {

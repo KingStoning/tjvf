@@ -2,11 +2,18 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"time"
 
+	"github.com/KingStoning/tjvf/adapter/internal/assist"
 	"github.com/KingStoning/tjvf/adapter/internal/audit"
 	"github.com/KingStoning/tjvf/adapter/internal/config"
 	"github.com/KingStoning/tjvf/adapter/internal/httpx"
@@ -89,5 +96,51 @@ func run() error {
 		OpsPolicyPath: policy, StaleFor: staleFor, VerifyTimeout: timeout / 2, Now: time.Now,
 		LoginIP: ratelimit.New(20, 20), LoginUser: ratelimit.New(6, 6),
 	}
+	if srv.Assist, err = openAssist(timeout); err != nil {
+		return err
+	}
 	return httpx.Serve(listen, srv.Handler())
 }
+
+// openAssist 读取 AI 接入与一键安装的配置。没有接入助手令牌时整个功能不启用。
+func openAssist(timeout time.Duration) (*identity.Assist, error) {
+	var c config.Loader
+	tokenFile := c.Optional("ZABBIX_ASSIST_TOKEN_FILE")
+	if tokenFile == "" {
+		return nil, nil
+	}
+	dir, adapterURL := c.String("ASSIST_DIR", ""), c.String("ADAPTER_URL", "")
+	if err := c.Err(); err != nil {
+		return nil, err
+	}
+	store, err := assist.Open(filepath.Join(dir, "assist.json"), time.Now)
+	if err != nil {
+		return nil, err
+	}
+	a := &identity.Assist{
+		Store: store, Token: func() (string, error) { return config.ReadSecret(tokenFile) },
+		PublicURL: strings.TrimRight(c.Optional("PUBLIC_URL"), "/"), AgentServer: c.Optional("AGENT_SERVER"),
+		GatewayID: c.Optional("LOCAL_GATEWAY_ID"), GatewayAddr: c.Optional("LOCAL_GATEWAY_ADDR"),
+		AdapterURL: adapterURL, HTTP: &http.Client{Timeout: 3 * timeout},
+		KeyLimit: ratelimit.New(240, 60), EnrollLimit: ratelimit.New(30, 100),
+	}
+	if a.PublicURL != "" {
+		if u, err := url.Parse(a.PublicURL); err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" {
+			return nil, errors.New("PUBLIC_URL 应为 https 地址，不带路径")
+		}
+	}
+	if a.AgentServer != "" && !serverPattern.MatchString(a.AgentServer) {
+		return nil, errors.New("AGENT_SERVER 应为 域名或地址:端口")
+	}
+	if a.GatewayAddr != "" {
+		if !serverPattern.MatchString(a.GatewayAddr) || a.GatewayID == "" {
+			return nil, errors.New("LOCAL_GATEWAY_ADDR 应为 内网地址:端口，并同时设置 LOCAL_GATEWAY_ID")
+		}
+		if a.Registry, err = assist.OpenRegistry(c.String("ENROLLED_REGISTRY_FILE", "")); err != nil {
+			return nil, fmt.Errorf("网关登记表不可写: %w", err)
+		}
+	}
+	return a, nil
+}
+
+var serverPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,252}:[0-9]{1,5}$`)

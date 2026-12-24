@@ -103,9 +103,11 @@ services:
       DISPLAY_GROUPS: ${DISPLAY_GROUPS:-旧固件,新固件,VPS}
       GATEWAYS: ${GATEWAYS:-}
       ZABBIX_TOKEN_FILE: /run/token/adapter
+      ZABBIX_ASSIST_TOKEN_FILE: /run/assist-token/assist
     secrets: [zabbix_admin_password, panel_admin_password, agent_enroll_psk]
     volumes:
       - token:/run/token
+      - assist-token:/run/assist-token
     depends_on:
       zabbix-web: { condition: service_healthy }
     networks: [backend]
@@ -127,9 +129,21 @@ services:
       SESSION_TTL: ${SESSION_TTL:-12h}
       OPS_POLICY_FILE: /etc/litemon/ops-policy.json
       AUDIT_DIR: /var/lib/audit
+      # AI 接入与一键安装。使用单独的低权限账号，与管理员账号分开。
+      ZABBIX_ASSIST_TOKEN_FILE: /run/assist-token/assist
+      ASSIST_DIR: /var/lib/assist
+      ADAPTER_URL: http://adapter:8080
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      AGENT_SERVER: ${AGENT_SERVER:-}
+      LOCAL_GATEWAY_ID: ${GATEWAY_ID:-gw-01}
+      LOCAL_GATEWAY_ADDR: ${LOCAL_GATEWAY_ADDR:-}
+      ENROLLED_REGISTRY_FILE: /var/lib/enrolled/registry.json
     secrets: [session_key]
     volumes:
       - audit:/var/lib/audit
+      - assist:/var/lib/assist
+      - enrolled:/var/lib/enrolled
+      - assist-token:/run/assist-token:ro
       # 挂载目录而不是单个文件，编辑后无需重启即可生效。
       - ./config:/etc/litemon:ro
     depends_on:
@@ -169,6 +183,9 @@ services:
     image: litemon/edge:${LITEMON_VERSION}
     build: { context: .., dockerfile: deploy/edge/Dockerfile }
     secrets: [tls_cert, tls_key]
+    volumes:
+      # 旧机采集器的发布产物，供一键安装下载。
+      - ./collector:/usr/share/nginx/collector:ro
     tmpfs: ["/tmp:size=32m,mode=1777"]
     depends_on:
       adapter: { condition: service_healthy }
@@ -201,6 +218,8 @@ services:
     volumes:
       - ${BACKUP_DIR:?请先运行 scripts/setup.sh}:/backup
       - audit:/data/audit:ro
+      - assist:/data/assist:ro
+      - enrolled:/data/enrolled:ro
       - ./images.lock:/data/deploy/images.lock:ro
       - ./compose.yaml:/data/deploy/compose.yaml:ro
       - ./config:/data/deploy/config:ro
@@ -227,8 +246,10 @@ services:
       GATEWAY_ID: ${GATEWAY_ID:-gw-01}
       ZABBIX_ADDR: ${GATEWAY_ZABBIX_ADDR:-zabbix-server:10051}
       REGISTRY_FILE: /run/registry/registry.json
+      ENROLLED_REGISTRY_FILE: /run/enrolled/registry.json
     volumes:
       - ./secrets/registry:/run/registry:ro
+      - enrolled:/run/enrolled:ro
     networks: [backend, collect]
     ports:
       - "${GATEWAY_BIND:-127.0.0.1}:8460:8460"
@@ -248,6 +269,9 @@ volumes:
   pgdata: { name: "${PG_VOLUME:-litemon-pgdata}" }
   audit: { name: litemon-audit }
   token: { name: litemon-token }
+  assist-token: { name: litemon-assist-token }
+  assist: { name: litemon-assist }
+  enrolled: { name: litemon-enrolled }
 
 secrets:
   postgres_password: { file: ./secrets/postgres_password }

@@ -195,6 +195,7 @@ export function createMockApi({
 	let user = signedIn;
 	const audit = [];
 	const maintenance = [];
+	const assist = { keys: [], installs: [] };
 	const revoked = new Set();
 	const overrides = new Map();
 	const record = (event, target, detail = "", ticket = "") => {
@@ -358,6 +359,71 @@ export function createMockApi({
 		return { items, asOf: iso(state.at), sourceHealth: state.health };
 	}
 
+	function assistRoute(route, kind, id, action, body) {
+		if (route === "GET /admin/assist") {
+			return ok({
+				enabled: true,
+				...assist,
+				groups: GROUPS,
+				agent: true,
+				collector: true,
+				architectures: ["armv5te-soft", "armv7a-hard", "aarch64", "x86_64"],
+				mcpUrl: "https://monitor.example.com/mcp",
+			});
+		}
+		const target = kind === "keys" ? "key" : "install";
+		if (action === "revoke") {
+			const item = assist[kind].find((entry) => entry.id === id);
+			if (!item) return error(404, "rejected", "内容不存在或已撤销");
+			item.revokedAt = iso(now());
+			return record(`assist.${target}.revoke`, id);
+		}
+		const item = {
+			id: `${target}-${assist[kind].length + 1}`,
+			createdBy: user.username,
+			createdAt: iso(now()),
+			revokedAt: null,
+		};
+		record(`assist.${target}.create`, "", body.name);
+		if (kind === "keys") {
+			assist.keys.unshift({
+				...item,
+				name: body.name,
+				scopes: body.scopes,
+				groups: body.groupIds,
+				expiresAt: iso(now() + body.days * 86_400_000),
+				lastUsedAt: null,
+			});
+			return ok(
+				{ key: "lmk_example", mcpUrl: "https://monitor.example.com/mcp" },
+				201,
+			);
+		}
+		const expiresAt = iso(now() + body.minutes * 60_000);
+		assist.installs.unshift({
+			...item,
+			kind: body.kind,
+			name: body.name,
+			groupName: GROUPS.find((group) => group.id === body.groupId).name,
+			maxUses: body.uses,
+			uses: [],
+			expiresAt,
+		});
+		const pack =
+			body.kind === "collector"
+				? ` --pack litemon-pack --arch ${body.arch}`
+				: "";
+		return ok(
+			{
+				id: item.id,
+				command: `curl -fsSL https://monitor.example.com/install.sh | LITEMON_CODE=lmi_example sh -s -- --server https://monitor.example.com${pack}`,
+				expiresAt,
+				uses: body.uses,
+			},
+			201,
+		);
+	}
+
 	function admin(route, path, body, state) {
 		if (user.role !== "admin") return error(404, "not_found", "资源不存在");
 		const [, , resource, id, action] = path.split("/");
@@ -398,6 +464,9 @@ export function createMockApi({
 		}
 		if (route === "GET /admin/maintenance") return ok({ items: maintenance });
 		if (route === "GET /admin/audit") return ok({ items: audit });
+		if (resource === "assist") {
+			return assistRoute(route, id, action, path.split("/")[5], body);
+		}
 		if (resource === "maintenance") {
 			if (action === "end") {
 				const item = maintenance.find((m) => m.id === id);

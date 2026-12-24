@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/netip"
 	"os"
 	"regexp"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -40,15 +42,14 @@ type file struct {
 
 // Registry 可并发读取。
 type Registry struct {
-	path    string
+	paths   []string // 第一个由管理员维护；其余由面板的一键安装写入，可以不存在
 	devices atomic.Pointer[map[string]*Device]
-	seen    time.Time
-	size    int64
+	seen    string
 }
 
-// Open 读取清单，内容无效时返回错误。
-func Open(path string) (*Registry, error) {
-	r := &Registry{path: path}
+// Open 读取清单，内容无效时返回错误。多个文件合并使用，编号与密钥不得重复。
+func Open(path string, optional ...string) (*Registry, error) {
+	r := &Registry{paths: append([]string{path}, optional...)}
 	if err := r.reload(); err != nil {
 		return nil, err
 	}
@@ -78,14 +79,10 @@ func (r *Registry) Watch(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			info, err := os.Stat(r.path)
-			if err == nil && info.ModTime().Equal(r.seen) && info.Size() == r.size {
+			if r.version() == r.seen {
 				continue
 			}
-			if err == nil {
-				err = r.reload()
-			}
-			if err != nil {
+			if err := r.reload(); err != nil {
 				slog.Error("设备清单无效，继续使用旧清单", "error", err)
 				continue
 			}
@@ -94,18 +91,38 @@ func (r *Registry) Watch(ctx context.Context, every time.Duration) {
 	}
 }
 
+// version 概括各文件的修改时间与大小，用于判断是否需要重新读取。
+func (r *Registry) version() string {
+	var out strings.Builder
+	for _, path := range r.paths {
+		if info, err := os.Stat(path); err == nil {
+			fmt.Fprintf(&out, "%d/%d;", info.ModTime().UnixNano(), info.Size())
+		} else {
+			out.WriteString("-;")
+		}
+	}
+	return out.String()
+}
+
 func (r *Registry) reload() error {
-	info, err := os.Stat(r.path)
-	if err != nil {
-		return err
-	}
-	raw, err := os.ReadFile(r.path)
-	if err != nil {
-		return err
-	}
 	// 无论是否有效都记录版本，避免对同一份错误内容反复告警。
-	r.seen, r.size = info.ModTime(), info.Size()
-	devices, err := parse(raw)
+	r.seen = r.version()
+	var all file
+	for i, path := range r.paths {
+		raw, err := os.ReadFile(path)
+		if i > 0 && errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		var f file
+		if err := json.Unmarshal(raw, &f); err != nil {
+			return fmt.Errorf("设备清单不是有效的 JSON: %w", err)
+		}
+		all.Devices = append(all.Devices, f.Devices...)
+	}
+	devices, err := parse(all)
 	if err != nil {
 		return err
 	}
@@ -113,11 +130,7 @@ func (r *Registry) reload() error {
 	return nil
 }
 
-func parse(raw []byte) (map[string]*Device, error) {
-	var f file
-	if err := json.Unmarshal(raw, &f); err != nil {
-		return nil, fmt.Errorf("设备清单不是有效的 JSON: %w", err)
-	}
+func parse(f file) (map[string]*Device, error) {
 	devices := make(map[string]*Device, len(f.Devices))
 	keys := map[string]string{}
 	for i, e := range f.Devices {

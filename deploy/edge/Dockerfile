@@ -12,5 +12,6 @@ FROM nginxinc/nginx-unprivileged:stable-alpine3.24@sha256:f5116ed4606f3eb015dd4a
 COPY deploy/edge/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/edge/security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=build /src/dist /usr/share/nginx/html
+COPY --chmod=755 deploy/install/install.sh deploy/install/install-on-device.sh collector/init/litemon-collector.init /usr/share/nginx/install/
 COPY web/LICENSE web/NOTICE web/MODIFICATIONS.md /usr/share/licenses/litemon-web/
 EXPOSE 8443

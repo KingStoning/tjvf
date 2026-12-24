@@ -151,3 +151,56 @@ export interface AuditRecord {
 	result: "requested" | "success" | "denied" | "failed";
 	detail: string;
 }
+
+/** AI 接入密钥的权限：查看、生成安装命令、审核与改名分组。 */
+export type AssistScope = "read" | "install" | "organize";
+
+export interface AssistKey {
+	id: string;
+	name: string;
+	scopes: AssistScope[];
+	groups: string[];
+	createdBy: string;
+	createdAt: string;
+	expiresAt: string;
+	lastUsedAt: string | null;
+	revokedAt: string | null;
+}
+
+export interface AssistInstallRequest {
+	kind: "agent" | "collector";
+	name: string;
+	groupId: string;
+	uses: number;
+	minutes: number;
+	mount: string;
+	interface: string;
+	arch: string;
+}
+
+export interface AssistInstall {
+	id: string;
+	kind: "agent" | "collector";
+	name: string;
+	groupName: string;
+	createdBy: string;
+	maxUses: number;
+	uses: { nodeId: string; name: string; at: string }[];
+	createdAt: string;
+	expiresAt: string;
+	revokedAt: string | null;
+}
+
+export type AssistOverview =
+	| { enabled: false }
+	| {
+			enabled: true;
+			keys: AssistKey[];
+			installs: AssistInstall[];
+			groups: Group[];
+			/** 是否已配置对应的一键安装方式。 */
+			agent: boolean;
+			collector: boolean;
+			architectures: string[];
+			mcpUrl: string;
+	  };

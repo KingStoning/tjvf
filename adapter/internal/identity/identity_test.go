@@ -21,8 +21,6 @@ import (
 	"github.com/KingStoning/tjvf/adapter/internal/zabbix"
 )
 
-type obj = map[string]any
-
 type fakeUser struct {
 	id, password, role string
 	groups             []string // 可见主机组
@@ -112,6 +110,9 @@ func (f *fakeZabbix) call(token string, c zabbix.Call) (any, error) {
 	case "hostgroup.get":
 		rows := []obj{}
 		for _, id := range u.groups {
+			if ids, ok := p["groupids"].([]any); ok && !slices.Contains(ids, any(id)) {
+				continue
+			}
 			if want := p["filter"].(map[string]any)["name"].([]any); slices.Contains(want, any(f.groups[id])) {
 				rows = append(rows, obj{"groupid": id, "name": f.groups[id]})
 			}
@@ -122,6 +123,9 @@ func (f *fakeZabbix) call(token string, c zabbix.Call) (any, error) {
 		filter, _ := p["filter"].(map[string]any)
 		for _, h := range f.hosts {
 			if !slices.ContainsFunc(h.groups, func(g string) bool { return slices.Contains(u.groups, g) }) {
+				continue
+			}
+			if ids, ok := p["groupids"].([]any); ok && !slices.ContainsFunc(h.groups, func(g string) bool { return slices.Contains(ids, any(g)) }) {
 				continue
 			}
 			if want, ok := filter["host"].([]any); ok && !slices.Contains(want, any(h.host)) {
@@ -141,6 +145,22 @@ func (f *fakeZabbix) call(token string, c zabbix.Call) (any, error) {
 		return []obj{{"triggerid": "500"}}, nil
 	case "maintenance.get":
 		return []obj{{"maintenanceid": "9", "name": "n", "description": "更换电源", "active_since": "1000", "active_till": "99999999999", "hosts": []obj{{"name": "旧机 01"}}}}, nil
+	case "template.get":
+		return []obj{{"templateid": "700"}}, nil
+	case "host.create":
+		if slices.ContainsFunc(f.hosts, func(o *fakeHost) bool { return o.name == p["name"] }) {
+			return nil, denied(c.Method, fmt.Sprintf(`Host with the same visible name "%s" already exists.`, p["name"]))
+		}
+		h := &fakeHost{id: fmt.Sprint(100 + len(f.hosts)), host: p["host"].(string), name: p["name"].(string), status: "0"}
+		for _, g := range p["groups"].([]any) {
+			h.groups = append(h.groups, g.(map[string]any)["groupid"].(string))
+		}
+		for _, t := range p["tags"].([]any) {
+			h.tags = append(h.tags, t.(map[string]any))
+		}
+		f.hosts, f.params[c.Method] = append(f.hosts, h), p
+		f.writes = append(f.writes, c.Method)
+		return obj{"hostids": []string{h.id}}, nil
 	case "host.update":
 		for _, h := range f.hosts {
 			if h.id != p["hostid"] {

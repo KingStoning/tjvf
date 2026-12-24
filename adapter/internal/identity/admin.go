@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/KingStoning/tjvf/adapter/internal/assist"
 	"github.com/KingStoning/tjvf/adapter/internal/audit"
 	"github.com/KingStoning/tjvf/adapter/internal/httpx"
 	"github.com/KingStoning/tjvf/adapter/internal/node"
@@ -102,10 +104,18 @@ type Device struct {
 }
 
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request, c caller) {
-	var hosts []hostRow
-	if err := s.Zabbix.Do(r.Context(), c.sess.ZabbixSession, "host.get", hostParams(nil), &hosts); err != nil {
+	devices, gateways, err := s.devices(r.Context(), c)
+	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": devices, "gateways": gateways, "groups": c.principal.Groups})
+}
+
+func (s *Server) devices(ctx context.Context, c caller) ([]Device, []map[string]string, error) {
+	var hosts []hostRow
+	if err := s.Zabbix.Do(ctx, c.sess.ZabbixSession, "host.get", hostParams(nil), &hosts); err != nil {
+		return nil, nil, err
 	}
 	devices, gateways := []Device{}, []map[string]string{}
 	for _, h := range hosts {
@@ -125,7 +135,7 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request, c caller) {
 		}
 	}
 	slices.SortFunc(devices, func(a, b Device) int { return strings.Compare(a.ID, b.ID) })
-	httpx.JSON(w, http.StatusOK, map[string]any{"items": devices, "gateways": gateways, "groups": c.principal.Groups})
+	return devices, gateways, nil
 }
 
 // userError 是可直接展示给管理员的失败原因。
@@ -137,30 +147,47 @@ type userError struct {
 func (e userError) Error() string { return e.message }
 
 func (s *Server) fail(w http.ResponseWriter, err error) {
+	status, code, message := explain(err)
+	httpx.Error(w, status, code, message)
+}
+
+// explain 把失败原因转成状态码与可展示的说明。
+func explain(err error) (status int, code, message string) {
 	var ue userError
 	var apiErr *zabbix.APIError
 	switch {
 	case errors.As(err, &ue):
-		httpx.Error(w, ue.status, "rejected", ue.message)
-	case errors.Is(err, onboard.ErrNoTemplate), errors.Is(err, onboard.ErrNoGateway):
-		httpx.Error(w, http.StatusConflict, "rejected", err.Error())
+		return ue.status, "rejected", ue.message
+	case errors.Is(err, errAudit):
+		return http.StatusServiceUnavailable, "audit_unavailable", "审计服务异常，操作未执行"
+	case errors.Is(err, assist.ErrStorage):
+		slog.Error("接入状态无法保存", "error", err)
+		return http.StatusServiceUnavailable, "rejected", "接入状态无法保存，操作未执行"
+	case errors.Is(err, onboard.ErrNoTemplate), errors.Is(err, onboard.ErrNoGateway), errors.Is(err, onboard.ErrInvalid),
+		errors.Is(err, onboard.ErrExists), errors.Is(err, assist.ErrLimit):
+		return http.StatusConflict, "rejected", err.Error()
 	case errors.As(err, &apiErr):
-		if strings.Contains(apiErr.Data, "already exists") {
-			httpx.Error(w, http.StatusConflict, "rejected", "名称已被其他设备占用")
-			return
+		if nameTaken(err) {
+			return http.StatusConflict, "rejected", "名称已被其他设备占用"
 		}
-		httpx.Error(w, http.StatusForbidden, "rejected", "监控中心拒绝了该操作，请检查账号对设备分组的权限")
+		return http.StatusForbidden, "rejected", "监控中心拒绝了该操作，请检查账号对设备分组的权限"
 	default:
-		unavailable(w)
+		return http.StatusServiceUnavailable, "source_unavailable", "监控中心暂时不可用，请稍后再试"
 	}
 }
 
-// audited 先写入操作意图再执行。审计不可用时操作不会发生。
-func (s *Server) audited(w http.ResponseWriter, rec audit.Record, action func() error) {
+func nameTaken(err error) bool {
+	var apiErr *zabbix.APIError
+	return errors.As(err, &apiErr) && strings.Contains(apiErr.Data, "already exists")
+}
+
+var errAudit = errors.New("audit unavailable")
+
+// perform 先写入操作意图再执行。审计不可用时操作不会发生。
+func (s *Server) perform(rec audit.Record, action func() error) (string, error) {
 	rec.AuditID, rec.Result = audit.NewID(), "requested"
 	if _, err := s.Audit.Append(rec); err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "audit_unavailable", "审计服务异常，操作未执行")
-		return
+		return "", errAudit
 	}
 	err := action()
 	rec.Result = "success"
@@ -168,11 +195,16 @@ func (s *Server) audited(w http.ResponseWriter, rec audit.Record, action func() 
 		rec.Result = "failed"
 	}
 	s.record(rec)
+	return rec.AuditID, err
+}
+
+func (s *Server) audited(w http.ResponseWriter, rec audit.Record, action func() error) {
+	id, err := s.perform(rec, action)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true, "auditId": rec.AuditID})
+	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true, "auditId": id})
 }
 
 func (s *Server) findHost(ctx context.Context, c caller, id string) (*hostRow, error) {
@@ -185,10 +217,23 @@ func (s *Server) findHost(ctx context.Context, c caller, id string) (*hostRow, e
 	if err != nil {
 		return nil, err
 	}
-	if len(hosts) != 1 {
+	if len(hosts) != 1 || !c.manages(&hosts[0]) {
 		return nil, missing
 	}
 	return &hosts[0], nil
+}
+
+// manages 判断设备是否在调用者的分组内。接入助手账号能看到全部展示分组，须按密钥再次收窄。
+func (c caller) manages(h *hostRow) bool {
+	if c.key == nil || h.status() == "pending" {
+		return true
+	}
+	for _, g := range h.Groups {
+		if slices.ContainsFunc(c.principal.Groups, func(x node.Group) bool { return x.ID == g.ID }) {
+			return true
+		}
+	}
+	return false
 }
 
 // regroup 用目标分组替换全部展示分组与待审核类分组，保留其余分组。
@@ -219,67 +264,108 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request, c caller) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "请求格式错误")
 		return
 	}
-	name := clean(in.Name, 128)
-	if name == "" || utf8.RuneCountInString(name) > 64 {
-		httpx.Error(w, http.StatusBadRequest, "bad_request", "设备别名应为 1 到 64 个字符")
-		return
-	}
-	if in.Gateway != "" && !onboard.IDPattern.MatchString(in.Gateway) {
-		httpx.Error(w, http.StatusBadRequest, "bad_request", "采集网关无效")
-		return
-	}
-	id, ctx, token := r.PathValue("id"), r.Context(), c.sess.ZabbixSession
-	s.audited(w, audit.Record{Event: "device.approve", Actor: c.principal.Username, Target: clean(id, 64), Detail: name}, func() error {
-		h, err := s.findHost(ctx, c, id)
-		if err != nil {
-			return err
-		}
-		if h.status() == "active" {
-			return userError{http.StatusConflict, "设备已接入，无需重复审核"}
-		}
-		groups, err := s.regroup(c, h, in.GroupID)
-		if err != nil {
-			return err
-		}
-		// 先建立网关依赖再启用，避免启用瞬间产生误报。
-		if err := onboard.LinkGateway(ctx, s.Zabbix, token, h.HostID, in.Gateway); err != nil {
-			return err
-		}
-		tags := slices.DeleteFunc(slices.Clone(h.Tags), func(t tag) bool { return t.Tag == "verified" || t.Tag == "gateway" })
-		if in.Verified {
-			tags = append(tags, tag{"verified", "yes"})
-		}
-		if in.Gateway != "" {
-			tags = append(tags, tag{"gateway", in.Gateway})
-		}
-		return s.Zabbix.Do(ctx, token, "host.update", map[string]any{
-			"hostid": h.HostID, "name": name, "status": 0, "groups": groups, "tags": tags}, nil)
+	id := r.PathValue("id")
+	s.audited(w, audit.Record{Event: "device.approve", Actor: c.principal.Username, Target: clean(id, 64), Detail: clean(in.Name, 128)}, func() error {
+		return s.approveDevice(r.Context(), c, id, in)
 	})
 }
 
-func (s *Server) changeGroup(w http.ResponseWriter, r *http.Request, c caller) {
-	var in struct {
-		GroupID string `json:"groupId"`
+// deviceName 校验设备别名。
+func deviceName(raw string) (string, error) {
+	name := clean(raw, 256)
+	if name == "" || utf8.RuneCountInString(name) > 64 {
+		return "", userError{http.StatusBadRequest, "设备别名应为 1 到 64 个字符"}
 	}
+	return name, nil
+}
+
+func (s *Server) approveDevice(ctx context.Context, c caller, id string, in approveRequest) error {
+	name, err := deviceName(in.Name)
+	if err != nil {
+		return err
+	}
+	if in.Gateway != "" && !onboard.IDPattern.MatchString(in.Gateway) {
+		return userError{http.StatusBadRequest, "采集网关无效"}
+	}
+	token := c.sess.ZabbixSession
+	h, err := s.findHost(ctx, c, id)
+	if err != nil {
+		return err
+	}
+	if h.status() == "active" {
+		return userError{http.StatusConflict, "设备已接入，无需重复审核"}
+	}
+	groups, err := s.regroup(c, h, in.GroupID)
+	if err != nil {
+		return err
+	}
+	// 先建立网关依赖再启用，避免启用瞬间产生误报。
+	if err := onboard.LinkGateway(ctx, s.Zabbix, token, h.HostID, in.Gateway); err != nil {
+		return err
+	}
+	tags := slices.DeleteFunc(slices.Clone(h.Tags), func(t tag) bool { return t.Tag == "verified" || t.Tag == "gateway" })
+	if in.Verified {
+		tags = append(tags, tag{"verified", "yes"})
+	}
+	if in.Gateway != "" {
+		tags = append(tags, tag{"gateway", in.Gateway})
+	}
+	return s.Zabbix.Do(ctx, token, "host.update", map[string]any{
+		"hostid": h.HostID, "name": name, "status": 0, "groups": groups, "tags": tags}, nil)
+}
+
+type editRequest struct {
+	Name    string `json:"name"`    // 留空表示不改名
+	GroupID string `json:"groupId"` // 留空表示不调整分组
+}
+
+func (s *Server) changeGroup(w http.ResponseWriter, r *http.Request, c caller) {
+	var in editRequest
 	if err := httpx.Decode(w, r, &in); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "请求格式错误")
 		return
 	}
 	id := r.PathValue("id")
-	s.audited(w, audit.Record{Event: "device.group", Actor: c.principal.Username, Target: clean(id, 64), Detail: clean(in.GroupID, 32)}, func() error {
-		h, err := s.findHost(r.Context(), c, id)
-		if err != nil {
+	s.audited(w, editRecord(c, id, in), func() error { return s.editDevice(r.Context(), c, id, in) })
+}
+
+func editRecord(c caller, id string, in editRequest) audit.Record {
+	detail := clean(in.GroupID, 32)
+	for _, g := range c.principal.Groups {
+		if g.ID == in.GroupID {
+			detail = g.Name
+		}
+	}
+	if in.Name != "" {
+		detail = strings.TrimSpace(clean(in.Name, 128) + " " + detail)
+	}
+	return audit.Record{Event: "device.group", Actor: c.principal.Username, Target: clean(id, 64), Detail: detail}
+}
+
+// editDevice 修改别名与分组。
+func (s *Server) editDevice(ctx context.Context, c caller, id string, in editRequest) error {
+	if in.Name == "" && in.GroupID == "" {
+		return userError{http.StatusBadRequest, "请填写新的别名或分组"}
+	}
+	h, err := s.findHost(ctx, c, id)
+	if err != nil {
+		return err
+	}
+	if h.status() == "pending" {
+		return userError{http.StatusConflict, "设备尚未审核"}
+	}
+	params := map[string]any{"hostid": h.HostID}
+	if in.Name != "" {
+		if params["name"], err = deviceName(in.Name); err != nil {
 			return err
 		}
-		if h.status() == "pending" {
-			return userError{http.StatusConflict, "设备尚未审核"}
-		}
-		groups, err := s.regroup(c, h, in.GroupID)
-		if err != nil {
+	}
+	if in.GroupID != "" {
+		if params["groups"], err = s.regroup(c, h, in.GroupID); err != nil {
 			return err
 		}
-		return s.Zabbix.Do(r.Context(), c.sess.ZabbixSession, "host.update", map[string]any{"hostid": h.HostID, "groups": groups}, nil)
-	})
+	}
+	return s.Zabbix.Do(ctx, c.sess.ZabbixSession, "host.update", params, nil)
 }
 
 // revoke 停用主机：Zabbix 立即拒收其数据，面板不再展示，历史保留。
@@ -297,7 +383,16 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request, c caller) {
 		if err != nil {
 			return err
 		}
-		return s.Zabbix.Do(r.Context(), c.sess.ZabbixSession, "host.update", map[string]any{"hostid": h.HostID, "status": 1}, nil)
+		if err := s.Zabbix.Do(r.Context(), c.sess.ZabbixSession, "host.update", map[string]any{"hostid": h.HostID, "status": 1}, nil); err != nil {
+			return err
+		}
+		if s.Assist != nil && s.Assist.Registry != nil {
+			// 中心已拒收数据，登记表清理失败不影响撤销结果。
+			if err := s.Assist.Registry.Remove(h.Host); err != nil {
+				slog.Error("网关登记表清理失败", "error", err)
+			}
+		}
+		return nil
 	})
 }
 

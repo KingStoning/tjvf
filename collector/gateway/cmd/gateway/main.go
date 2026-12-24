@@ -56,7 +56,7 @@ func run() error {
 	if id == "" || upstream == "" {
 		return errors.New("缺少环境变量 GATEWAY_ID 或 ZABBIX_ADDR")
 	}
-	reg, err := registry.Open(env("REGISTRY_FILE", "/run/secrets/device_registry"))
+	reg, err := registry.Open(env("REGISTRY_FILE", "/run/secrets/device_registry"), env("ENROLLED_REGISTRY_FILE", "/run/enrolled/registry.json"))
 	if err != nil {
 		return err
 	}
