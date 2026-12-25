@@ -205,7 +205,7 @@ func (g *Gateway) accept(dev *registry.Device, remote, when, nonce string, body 
 		st.diskN, st.hasDisk = rep.Disk.N, true
 	}
 	st.lastAt, st.boot, st.bootAt, st.lastError = now, rep.Boot, rep.bootAt(now), ""
-	st.pending = merge(rep.values(dev.ID, now, withDisk, probe), st.pending)
+	st.pending = merge(rep.values(dev.ID, now, withDisk, probe, addr.Addr().Unmap().String()), st.pending)
 	select {
 	case g.wake <- struct{}{}:
 	default:

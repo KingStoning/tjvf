@@ -49,6 +49,9 @@ export interface Node {
 	/** 采集程序的类型与版本。1.2.0 以前的服务没有这两个字段；版本为 null 表示未知。 */
 	probe?: string;
 	probeVersion?: string | null;
+	/** 设备地址，为 null 表示未知。ipManual 为真表示由管理员手动填写。 */
+	ip?: string | null;
+	ipManual?: boolean;
 }
 
 export interface NodeDetail extends Node {
@@ -127,6 +130,8 @@ export interface AdminDevice {
 	source: string;
 	gateway: string;
 	verified: boolean;
+	ip: string;
+	ipManual: boolean;
 }
 
 export interface AdminDevices {

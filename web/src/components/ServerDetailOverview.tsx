@@ -108,6 +108,17 @@ export default function ServerDetailOverview({ node }: { node: NodeDetail }) {
 						{probeText(node.probe, node.probeVersion)}
 					</Info>
 				)}
+				{node.ip && (
+					<Info label={t("detail.ip")}>
+						<span className="tabular-nums wrap-anywhere">{node.ip}</span>
+						{node.ipManual && (
+							<span className="text-muted-foreground">
+								{" "}
+								{t("detail.ipManual")}
+							</span>
+						)}
+					</Info>
+				)}
 				{node.capabilities.includes("disk") && reporting && (
 					<Info label={t("detail.dataDisk")}>
 						{[

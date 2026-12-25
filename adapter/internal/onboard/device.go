@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"time"
 
 	"github.com/KingStoning/tjvf/adapter/internal/zabbix"
@@ -176,6 +177,10 @@ func Create(ctx context.Context, api API, token string, d Device) (*Credentials,
 		host["interfaces"] = []map[string]any{iface}
 	}
 	host["macros"], host["tags"] = macros, tags
+	if ip := ObservedIP(d.Address); ip != "" {
+		// 自动记录的来源地址：SNMP/可达性的登记地址，或 Agent 接入时看到的来源地址。采集器的来源地址由网关实时上报。
+		host["inventory_mode"], host["inventory"] = 0, map[string]any{"oob_ip": ip}
+	}
 	var out struct {
 		IDs []string `json:"hostids"`
 	}
@@ -194,4 +199,16 @@ func Create(ctx context.Context, api API, token string, d Device) (*Credentials,
 		}
 	}
 	return creds, nil
+}
+
+// ObservedIP 规范化自动记录的地址,不是合法 IP 时返回空。
+func ObservedIP(v string) string {
+	if ap, err := netip.ParseAddrPort(v); err == nil {
+		v = ap.Addr().String()
+	}
+	a, err := netip.ParseAddr(v)
+	if err != nil {
+		return ""
+	}
+	return a.Unmap().String()
 }

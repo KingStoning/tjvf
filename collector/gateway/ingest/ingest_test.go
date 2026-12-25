@@ -165,7 +165,7 @@ func TestAcceptedReportReachesZabbix(t *testing.T) {
 		got[v.Key] = v.Value
 	}
 	for k, want := range map[string]string{"lm.heartbeat": "1", "lm.cpu.pct": "11.20", "lm.mem.pct": "56.80", "lm.mem.estimated": "1",
-		"lm.net.rx": "82400", "lm.net.tx": "9600", "lm.uptime": "100", "lm.disk.pct": "42.10", "lm.disk.avail": "1024", "lm.disk.state": "0", "lm.disk.mount": "/data"} {
+		"lm.net.rx": "82400", "lm.net.tx": "9600", "lm.uptime": "100", "lm.disk.pct": "42.10", "lm.disk.avail": "1024", "lm.disk.state": "0", "lm.disk.mount": "/data", "lm.srcip": "192.0.2.7"} {
 		if got[k] != want {
 			t.Errorf("%s = %q, want %q", k, got[k], want)
 		}
@@ -215,7 +215,7 @@ func TestUnknownFieldsAreOmittedNotZeroed(t *testing.T) {
 			t.Errorf("sample time not honoured: %+v", v)
 		}
 	}
-	if got := strings.Join(keys, ","); got != "lm.heartbeat,lm.disk.state,lm.disk.mount" {
+	if got := strings.Join(keys, ","); got != "lm.heartbeat,lm.srcip,lm.disk.state,lm.disk.mount" {
 		t.Error(got)
 	}
 }

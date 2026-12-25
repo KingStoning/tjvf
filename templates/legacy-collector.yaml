@@ -228,6 +228,22 @@ zabbix_export:
           tags:
             - tag: metric
               value: probe
+        - uuid: 667fbb08453f42cea263386bae436f36
+          name: 上报来源地址
+          type: TRAP
+          key: lm.srcip
+          delay: '0'
+          history: 7d
+          value_type: CHAR
+          trends: '0'
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: srcip
         - uuid: e1643106a2c14fd2a6d4647589ee87cd
           name: 运行时间
           type: TRAP

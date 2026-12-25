@@ -78,6 +78,10 @@ type Host struct {
 	Items       map[Metric]Item
 	// ArchivedReport 是最新值窗口之外查到的最后上报时间，0 表示没有。
 	ArchivedReport int64
+	// ObservedIP 是自动记录的地址（SNMP/可达性的登记地址，或 Agent 接入时的来源地址）。
+	ObservedIP string
+	// ManualIP 是管理员手动填写的地址，优先于自动地址。
+	ManualIP string
 }
 
 // Node 是对外返回的设备。字段为空表示未知，绝不以 0 代替。
@@ -103,6 +107,8 @@ type Node struct {
 	Stale          bool       `json:"stale"`
 	Probe          string     `json:"probe,omitempty"`
 	ProbeVersion   *string    `json:"probeVersion"` // 为空表示采集程序没有报告版本
+	IP             *string    `json:"ip"`           // 显示地址，为空表示未知
+	IPManual       bool       `json:"ipManual,omitempty"`
 }
 
 // Upstream 描述计算状态时采集链路的健康情况。
@@ -208,6 +214,9 @@ func (h *Host) View(now time.Time, up Upstream) Node {
 	p := h.Probe()
 	if n.Probe = p.Type; p.Version != "" {
 		n.ProbeVersion = &p.Version
+	}
+	if ip, manual := h.Address(); ip != "" {
+		n.IP, n.IPManual = &ip, manual
 	}
 	if state == Offline || state == Pending || state == Reachable {
 		return n

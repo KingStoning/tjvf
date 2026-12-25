@@ -53,6 +53,7 @@ export function Devices() {
 								<TableHead>{t("admin.devices.status")}</TableHead>
 								<TableHead>{t("group.label")}</TableHead>
 								<TableHead>{t("admin.devices.gateway")}</TableHead>
+								<TableHead>{t("admin.devices.ip")}</TableHead>
 								<TableHead>{t("admin.devices.verified")}</TableHead>
 								<TableHead className="text-right">
 									{t("admin.actions")}
@@ -123,6 +124,17 @@ function DeviceRow({
 					UNKNOWN}
 			</TableCell>
 			<TableCell className="whitespace-nowrap">{gateway || UNKNOWN}</TableCell>
+			<TableCell className="min-w-28">
+				<span className="tabular-nums wrap-anywhere">
+					{device.ip || UNKNOWN}
+				</span>
+				{device.ipManual && device.ip && (
+					<span className="text-xs text-muted-foreground">
+						{" "}
+						{t("detail.ipManual")}
+					</span>
+				)}
+			</TableCell>
 			<TableCell className="whitespace-nowrap">
 				{t(device.verified ? "admin.devices.yes" : "admin.devices.no")}
 			</TableCell>
@@ -255,8 +267,14 @@ function GroupForm({ device, options, onClose }: FormProps) {
 	const { t } = useTranslation();
 	const [name, setName] = useState(device.name);
 	const [groupId, setGroupId] = useState(device.groups[0]?.id ?? "");
+	const initialIP = device.ipManual ? device.ip : "";
+	const [ip, setIp] = useState(initialIP);
 	const action = useAdminAction(() =>
-		editDevice(device.id, { name: name.trim(), groupId }),
+		editDevice(device.id, {
+			name: name.trim(),
+			groupId,
+			...(ip.trim() !== initialIP ? { ip: ip.trim() } : {}),
+		}),
 	);
 	return (
 		<ActionDialog
@@ -277,6 +295,14 @@ function GroupForm({ device, options, onClose }: FormProps) {
 				/>
 			</Field>
 			<GroupSelect value={groupId} onChange={setGroupId} options={options} />
+			<Field label={t("admin.devices.ip")} hint={t("admin.devices.ipHint")}>
+				<Input
+					value={ip}
+					maxLength={200}
+					placeholder={device.ip || t("admin.devices.ipAuto")}
+					onChange={(e) => setIp(e.target.value)}
+				/>
+			</Field>
 		</ActionDialog>
 	);
 }

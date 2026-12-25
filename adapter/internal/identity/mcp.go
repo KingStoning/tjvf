@@ -186,7 +186,7 @@ var mcpTools = []mcpTool{
 	{
 		name: "list_devices", title: "列出设备", scope: assist.ScopeRead,
 		description: "列出设备及最新读数，可按分组、状态和关键字筛选。rxBps、txBps 单位为比特每秒，其他百分比为 0 到 100。" +
-			"probeVersion 为 null 表示采集程序没有报告版本。terminal 与 upgrade 是终端和升级条件，unknown 表示无法判断。",
+			"probeVersion 为 null 表示采集程序没有报告版本。ip 是设备地址（可能为 null）。terminal 与 upgrade 是终端和升级条件，unknown 表示无法判断。",
 		schema: schema([]string{}, obj{
 			"group": text("分组名称，例如 VPS"),
 			"state": enum("状态", "online", "delayed", "offline", "reachable", "source_error", "pending"),
@@ -400,6 +400,7 @@ type nodeView struct {
 
 	Probe        string  `json:"probe"`
 	ProbeVersion *string `json:"probeVersion"`
+	IP           *string `json:"ip"`
 }
 
 type nodePage struct {
@@ -429,7 +430,7 @@ func (s *Server) nodes(r *http.Request) (nodePage, error) {
 
 func (n nodeView) summary() obj {
 	out := obj{"deviceId": n.ID, "name": n.Name, "state": n.State, "lastReportAt": n.LastReport, "cpuPct": n.CPU, "memPct": n.Mem, "diskPct": n.Disk,
-		"rxBps": n.Rx, "txBps": n.Tx, "uptimeSec": n.Uptime, "probe": n.Probe, "probeVersion": n.ProbeVersion}
+		"rxBps": n.Rx, "txBps": n.Tx, "uptimeSec": n.Uptime, "probe": n.Probe, "probeVersion": n.ProbeVersion, "ip": n.IP}
 	if len(n.Groups) > 0 {
 		out["group"] = n.Groups[0].Name
 	}

@@ -64,3 +64,26 @@ func TestNormalizeBoot(t *testing.T) {
 		}
 	}
 }
+
+func TestAddress(t *testing.T) {
+	item := func(v string, supported bool) map[Metric]Item {
+		return map[Metric]Item{SrcIP: {LastValue: v, Supported: supported, LastClock: 1}}
+	}
+	for name, c := range map[string]struct {
+		h        *Host
+		wantIP   string
+		wantHand bool
+	}{
+		"手动优先":   {&Host{ManualIP: "203.0.113.9", ObservedIP: "198.51.100.7", Items: item("192.0.2.1", true)}, "203.0.113.9", true},
+		"实时来源地址": {&Host{ObservedIP: "198.51.100.7", Items: item("192.0.2.1", true)}, "192.0.2.1", false},
+		"来源项不受支持": {&Host{ObservedIP: "198.51.100.7", Items: item("192.0.2.1", false)}, "198.51.100.7", false},
+		"仅自动记录":  {&Host{ObservedIP: "198.51.100.7", Items: map[Metric]Item{}}, "198.51.100.7", false},
+		"全部未知":   {&Host{Items: map[Metric]Item{}}, "", false},
+		"来源项为空":  {&Host{ObservedIP: "198.51.100.7", Items: item("  ", true)}, "198.51.100.7", false},
+	} {
+		ip, manual := c.h.Address()
+		if ip != c.wantIP || manual != c.wantHand {
+			t.Errorf("%s: %q,%v want %q,%v", name, ip, manual, c.wantIP, c.wantHand)
+		}
+	}
+}

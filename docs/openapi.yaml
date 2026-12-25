@@ -430,6 +430,9 @@ paths:
                   type: string
                 groupId:
                   type: string
+                ip:
+                  type: string
+                  description: IPv4/IPv6，多个用逗号分隔；空串清除手动地址；不传则不改
       responses:
         '200':
           description: 成功
@@ -2296,6 +2299,14 @@ components:
           - string
           - 'null'
           description: 采集程序的版本，null 表示没有报告。1.2.0 新增
+        ip:
+          type:
+          - string
+          - 'null'
+          description: 设备地址，null 表示未知。1.2.0 新增
+        ipManual:
+          type: boolean
+          description: 地址由管理员手动填写。1.2.0 新增
       description: 数值为 null 表示未知或未采集，不得当作零
     NodeDetail:
       allOf:
@@ -2549,6 +2560,12 @@ components:
                 type: string
               verified:
                 type: boolean
+              ip:
+                type: string
+                description: 显示地址，手动优先，否则自动记录的地址，可能为空
+              ipManual:
+                type: boolean
+                description: 当前地址是手动填写的
         gateways:
           type: array
           items:

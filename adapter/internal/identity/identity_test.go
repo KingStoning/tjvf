@@ -702,3 +702,38 @@ func TestConfirmPrincipal(t *testing.T) {
 		}
 	}
 }
+
+func TestManualIPEdit(t *testing.T) {
+	e := setup(t)
+	a := e.login("admin", "Right-Pass-1")
+	path := "/api/v1/admin/devices/old-01/group"
+	// 手动填写，支持多个 IPv4/IPv6。
+	if code, body := a.do("POST", path, obj{"ip": "203.0.113.9, 2001:db8::1"}); code != 200 {
+		t.Fatalf("%d %v", code, body)
+	}
+	up := e.zbx.params["host.update"]
+	inv, _ := up["inventory"].(map[string]any)
+	if fmt.Sprint(up["inventory_mode"]) != "0" || inv["host_networks"] != "203.0.113.9, 2001:db8::1" {
+		t.Errorf("%v", up)
+	}
+	// 清除。
+	if code, _ := a.do("POST", path, obj{"ip": ""}); code != 200 {
+		t.Error(code)
+	}
+	if inv, _ := e.zbx.params["host.update"]["inventory"].(map[string]any); inv["host_networks"] != "" {
+		t.Errorf("清除失败: %v", inv)
+	}
+	for _, bad := range []string{"not-an-ip", "203.0.113.9 reboot", "203.0.113.0/24"} {
+		if code, _ := a.do("POST", path, obj{"ip": bad}); code != 400 {
+			t.Errorf("%q: %d", bad, code)
+		}
+	}
+	// 不带 ip 字段时不改动地址。
+	e.zbx.params["host.update"] = nil
+	if code, _ := a.do("POST", path, obj{"name": "改名"}); code != 200 {
+		t.Error(code)
+	}
+	if _, ok := e.zbx.params["host.update"]["inventory"]; ok {
+		t.Error("未填地址却改了 inventory")
+	}
+}

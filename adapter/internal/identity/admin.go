@@ -1,11 +1,14 @@
 package identity
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,8 +42,18 @@ type hostRow struct {
 		ID   string `json:"groupid"`
 		Name string `json:"name"`
 	} `json:"hostgroups"`
-	Tags          []tag `json:"tags"`
-	InheritedTags []tag `json:"inheritedTags"`
+	Tags          []tag           `json:"tags"`
+	InheritedTags []tag           `json:"inheritedTags"`
+	Inventory     json.RawMessage `json:"inventory"`
+}
+
+func (h *hostRow) inventory() (oob, networks string) {
+	var inv struct {
+		OOBIP        string `json:"oob_ip"`
+		HostNetworks string `json:"host_networks"`
+	}
+	_ = json.Unmarshal(h.Inventory, &inv) // inventory 关闭时返回空数组，忽略
+	return inv.OOBIP, inv.HostNetworks
 }
 
 func (h *hostRow) inGroup(name string) bool {
@@ -79,6 +92,7 @@ var hostQuery = map[string]any{
 	"selectHostGroups":    []string{"groupid", "name"},
 	"selectTags":          []string{"tag", "value"},
 	"selectInheritedTags": []string{"tag", "value"},
+	"selectInventory":     []string{"oob_ip", "host_networks"},
 }
 
 func hostParams(extra map[string]any) map[string]any {
@@ -101,6 +115,8 @@ type Device struct {
 	Source   string       `json:"source"`
 	Gateway  string       `json:"gateway"`
 	Verified bool         `json:"verified"`
+	IP       string       `json:"ip"`       // 显示地址：手动优先，否则自动记录的地址
+	IPManual bool         `json:"ipManual"` // 当前地址是手动填写的
 }
 
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request, c caller) {
@@ -123,8 +139,9 @@ func (s *Server) devices(ctx context.Context, c caller) ([]Device, []map[string]
 			gateways = append(gateways, map[string]string{"id": h.Host, "name": h.Name})
 			continue
 		}
+		oob, manual := h.inventory()
 		d := Device{ID: h.Host, Name: h.Name, Status: h.status(), Groups: []node.Group{}, Source: h.tag("source"),
-			Gateway: h.tag("gateway"), Verified: h.tag("verified") == "yes"}
+			Gateway: h.tag("gateway"), Verified: h.tag("verified") == "yes", IP: cmp.Or(manual, oob), IPManual: manual != ""}
 		for _, g := range h.Groups {
 			if slices.Contains(s.DisplayGroups, g.Name) {
 				d.Groups = append(d.Groups, node.Group{ID: g.ID, Name: g.Name})
@@ -302,8 +319,9 @@ func (s *Server) approveDevice(ctx context.Context, c caller, id string, in appr
 }
 
 type editRequest struct {
-	Name    string `json:"name"`    // 留空表示不改名
-	GroupID string `json:"groupId"` // 留空表示不调整分组
+	Name    string  `json:"name"`    // 留空表示不改名
+	GroupID string  `json:"groupId"` // 留空表示不调整分组
+	IP      *string `json:"ip"`      // nil 表示不改，"" 表示清除手动地址
 }
 
 func (s *Server) changeGroup(w http.ResponseWriter, r *http.Request, c caller) {
@@ -326,13 +344,16 @@ func editRecord(c caller, id string, in editRequest) audit.Record {
 	if in.Name != "" {
 		detail = strings.TrimSpace(clean(in.Name, 128) + " " + detail)
 	}
+	if in.IP != nil {
+		detail = strings.TrimSpace(detail + " 地址=" + clean(*in.IP, 64))
+	}
 	return audit.Record{Event: "device.group", Actor: c.principal.Username, Target: clean(id, 64), Detail: detail}
 }
 
 // editDevice 修改别名与分组。
 func (s *Server) editDevice(ctx context.Context, c caller, id string, in editRequest) error {
-	if in.Name == "" && in.GroupID == "" {
-		return userError{http.StatusBadRequest, "请填写新的别名或分组"}
+	if in.Name == "" && in.GroupID == "" && in.IP == nil {
+		return userError{http.StatusBadRequest, "请填写新的别名、分组或地址"}
 	}
 	h, err := s.findHost(ctx, c, id)
 	if err != nil {
@@ -351,6 +372,13 @@ func (s *Server) editDevice(ctx context.Context, c caller, id string, in editReq
 		if params["groups"], err = s.regroup(c, h, in.GroupID); err != nil {
 			return err
 		}
+	}
+	if in.IP != nil {
+		ip, err := manualIP(*in.IP)
+		if err != nil {
+			return err
+		}
+		params["inventory_mode"], params["inventory"] = 0, map[string]any{"host_networks": ip}
 	}
 	return s.Zabbix.Do(ctx, c.sess.ZabbixSession, "host.update", params, nil)
 }
@@ -525,4 +553,25 @@ func (s *Server) listAudit(w http.ResponseWriter, _ *http.Request, _ caller) {
 		items = append(items, entry{rec.Time, rec.AuditID, rec.Event, rec.Actor, rec.Target, rec.Ticket, rec.Result, rec.Detail})
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// manualIP 规范化管理员填写的地址：允许一到多个 IPv4/IPv6，用逗号或空格分隔。空串表示清除。
+func manualIP(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "", nil
+	}
+	fields := strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+	if len(fields) > 8 {
+		return "", userError{http.StatusBadRequest, "地址过多，最多 8 个"}
+	}
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		a, err := netip.ParseAddr(f)
+		if err != nil {
+			return "", userError{http.StatusBadRequest, "地址无效，请填写 IPv4 或 IPv6，如 203.0.113.9"}
+		}
+		out = append(out, a.Unmap().String())
+	}
+	return strings.Join(out, ", "), nil
 }

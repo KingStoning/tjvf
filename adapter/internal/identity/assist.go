@@ -372,9 +372,10 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 			use = *previous
 		}
 		ctx := context.WithoutCancel(r.Context())
+		source := onboard.ObservedIP(clientIP(r))
 		var key string
 		_, err = s.perform(audit.Record{Event: "device.enroll", Actor: code.CreatedBy, Target: use.NodeID, Detail: code.ID + " " + use.Name}, func() (err error) {
-			key, err = s.enrollDevice(ctx, token, code, &use, previous != nil)
+			key, err = s.enrollDevice(ctx, token, code, &use, previous != nil, source)
 			return err
 		})
 		if err == nil {
@@ -417,7 +418,7 @@ func installName(pattern, hostname string, n int) string {
 }
 
 // enrollDevice 登记设备并返回其密钥。同一台机器重试时只更换密钥，不重复登记。
-func (s *Server) enrollDevice(ctx context.Context, token string, code assist.Install, use *assist.Use, again bool) (string, error) {
+func (s *Server) enrollDevice(ctx context.Context, token string, code assist.Install, use *assist.Use, again bool, source string) (string, error) {
 	gateway := ""
 	if code.Kind == onboard.KindCollector {
 		gateway = s.Assist.GatewayID
@@ -434,11 +435,19 @@ func (s *Server) enrollDevice(ctx context.Context, token string, code assist.Ins
 		if code.Kind == onboard.KindCollector {
 			return key, s.Assist.Registry.Put(use.NodeID, key)
 		}
-		return key, s.Zabbix.Do(ctx, token, "host.update", map[string]any{"hostid": h.HostID,
-			"tls_connect": 2, "tls_accept": 2, "tls_psk_identity": onboard.PSKIdentity(use.NodeID), "tls_psk": key}, nil)
+		update := map[string]any{"hostid": h.HostID,
+			"tls_connect": 2, "tls_accept": 2, "tls_psk_identity": onboard.PSKIdentity(use.NodeID), "tls_psk": key}
+		if source != "" {
+			update["inventory_mode"], update["inventory"] = 0, map[string]any{"oob_ip": source}
+		}
+		return key, s.Zabbix.Do(ctx, token, "host.update", update, nil)
+	}
+	agentIP := ""
+	if code.Kind == onboard.KindAgent {
+		agentIP = source // Agent 没有网关中转,接入时记录来源地址
 	}
 	device := onboard.Device{ID: use.NodeID, Name: use.Name, Group: code.GroupName, Kind: code.Kind, Gateway: gateway, Interval: 60,
-		Mount: code.Mount, Interface: code.Interface, Source: "install"}
+		Mount: code.Mount, Interface: code.Interface, Address: agentIP, Source: "install"}
 	creds, err := onboard.Create(ctx, s.Zabbix, token, device)
 	if nameTaken(err) {
 		// 名称冲突时加上编号后缀，安装不中断，事后可以改名。

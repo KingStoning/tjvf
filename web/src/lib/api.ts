@@ -139,7 +139,7 @@ export const approveDevice = (
 
 export const editDevice = (
 	nodeId: string,
-	body: { name: string; groupId: string },
+	body: { name: string; groupId: string; ip?: string },
 ) => post(`/admin/devices/${id(nodeId)}/group`, body);
 
 export const revokeDevice = (nodeId: string, reason: string) =>

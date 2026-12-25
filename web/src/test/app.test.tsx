@@ -178,6 +178,12 @@ describe("设备详情", () => {
 			expect(requests.some(({ path }) => path.includes("history"))).toBe(false);
 	});
 
+	it("详情显示设备地址，手动填写的加标注", async () => {
+		renderApp("/server/dev-0001");
+		expect(await screen.findByText("203.0.113.1")).toBeVisible();
+		expect(screen.getByText("（手动）")).toBeVisible();
+	});
+
 	it("不存在或无权访问的设备显示同样的提示", async () => {
 		renderApp("/server/other");
 		expect(
@@ -242,6 +248,20 @@ describe("管理", () => {
 
 		await user.click(screen.getByRole("button", { name: "审计" }));
 		expect(await screen.findByText("撤销设备")).toBeVisible();
+	});
+
+	it("编辑时可填写或清除设备地址", async () => {
+		const { user, requests } = renderApp("/admin", { count: 3 });
+		await user.click(await screen.findByRole("button", { name: /编辑.*001/ }));
+		const dialog = within(await screen.findByRole("dialog"));
+		const ip = dialog.getByLabelText(/^地址/);
+		expect(ip).toHaveValue("203.0.113.1"); // 手动地址已回填
+		await user.clear(ip);
+		await user.type(ip, "203.0.113.50");
+		await user.click(dialog.getByRole("button", { name: "保存" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		const sent = requests.find(({ path }) => path.endsWith("/group"));
+		expect(JSON.parse(String(sent?.init?.body)).ip).toBe("203.0.113.50");
 	});
 
 	it("新建与撤销 AI 接入密钥，密钥只显示一次", async () => {

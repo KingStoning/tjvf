@@ -3,6 +3,7 @@ package source
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"slices"
@@ -201,8 +202,9 @@ type hostRow struct {
 		ID   string `json:"groupid"`
 		Name string `json:"name"`
 	} `json:"hostgroups"`
-	Tags          []tag `json:"tags"`
-	InheritedTags []tag `json:"inheritedTags"`
+	Tags          []tag           `json:"tags"`
+	InheritedTags []tag           `json:"inheritedTags"`
+	Inventory     json.RawMessage `json:"inventory"`
 }
 
 type itemRow struct {
@@ -236,6 +238,7 @@ func (s *Source) fetch(ctx context.Context) (*Snapshot, error) {
 		"selectHostGroups":    []string{"groupid", "name"},
 		"selectTags":          []string{"tag", "value"},
 		"selectInheritedTags": []string{"tag", "value"},
+		"selectInventory":     []string{"oob_ip", "host_networks"},
 	}})
 	if err != nil {
 		return nil, err
@@ -304,6 +307,13 @@ func (s *Source) newHost(row hostRow) *node.Host {
 		}
 	}
 	slices.SortFunc(h.Groups, func(a, b node.Group) int { return s.groups[a.Name] - s.groups[b.Name] })
+	// inventory 关闭时 Zabbix 返回空数组而非对象，宽松解析。
+	var inv struct {
+		OOBIP        string `json:"oob_ip"`
+		HostNetworks string `json:"host_networks"`
+	}
+	_ = json.Unmarshal(row.Inventory, &inv)
+	h.ObservedIP, h.ManualIP = inv.OOBIP, inv.HostNetworks
 	// 先读模板标签，再用主机标签覆盖。
 	for _, t := range append(slices.Clone(row.InheritedTags), row.Tags...) {
 		switch t.Tag {

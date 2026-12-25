@@ -224,6 +224,10 @@ func TestInstallAgent(t *testing.T) {
 	if created["tls_psk"] != got["key"] || created["tls_accept"] != 2.0 {
 		t.Errorf("%v", created)
 	}
+	// 接入时记录来源地址（httptest 默认 RemoteAddr 为 192.0.2.1）。
+	if inv, _ := created["inventory"].(map[string]any); inv["oob_ip"] != "192.0.2.1" {
+		t.Errorf("没有记录来源地址: %v", created["inventory"])
+	}
 	// 同一台机器重试：编号不变，密钥更换，不多占台数。
 	_, again := e.enroll(command, "HK Node 1", "machine-1")
 	if again["node_id"] != got["node_id"] || again["key"] == got["key"] {

@@ -69,6 +69,11 @@ export function makeDevice(index, now) {
 		probe: group.name === "VPS" ? "agent" : "collector",
 		// 旧采集器不报告版本，界面应显示“版本未知”。
 		probeVersion: group.name === "VPS" ? "7.0.33" : index % 4 ? null : "1.2.0",
+		ip:
+			group.name === "VPS"
+				? `198.51.100.${(index % 250) + 1}`
+				: `203.0.113.${(index % 250) + 1}`,
+		ipManual: index % 7 === 0,
 		...special,
 		asOf: age === null ? null : iso(now - age * 1000),
 	};
@@ -951,6 +956,8 @@ export function createMockApi({
 						source: "collector",
 						gateway: "gw-01",
 						verified: device.id !== "dev-0002",
+						ip: device.ip ?? "",
+						ipManual: Boolean(device.ipManual),
 					})),
 					...[...revoked].map((nodeId) => ({
 						id: nodeId,
@@ -960,6 +967,8 @@ export function createMockApi({
 						source: "collector",
 						gateway: "gw-01",
 						verified: false,
+						ip: "",
+						ipManual: false,
 					})),
 					{
 						id: "vps-new-01",
@@ -969,6 +978,8 @@ export function createMockApi({
 						source: "agent",
 						gateway: "",
 						verified: false,
+						ip: "",
+						ipManual: false,
 					},
 				],
 				gateways: [{ id: "gw-01", name: "一号采集网关" }],

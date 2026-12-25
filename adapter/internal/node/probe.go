@@ -13,6 +13,7 @@ const (
 	ProbeVariant Metric = "probe_variant"
 	ProbeOS      Metric = "probe_os"
 	ProbeArch    Metric = "probe_arch"
+	SrcIP        Metric = "srcip" // 网关实时上报的来源地址
 )
 
 // 采集程序的类型。
@@ -90,4 +91,16 @@ func NormalizeBoot(v string) string {
 		return ""
 	}
 	return v
+}
+
+// Address 返回设备的显示地址及其是否为手动填写。
+// 优先级：手动 > 采集器实时上报的来源地址 > 自动记录的地址。
+func (h *Host) Address() (string, bool) {
+	if h.ManualIP != "" {
+		return h.ManualIP, true
+	}
+	if it, ok := h.Items[SrcIP]; ok && it.Supported && strings.TrimSpace(it.LastValue) != "" {
+		return strings.TrimSpace(it.LastValue), false
+	}
+	return h.ObservedIP, false
 }

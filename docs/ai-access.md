@@ -42,7 +42,7 @@ AI 的每次修改都写入审计，操作者显示为 `AI:密钥名称`。撤�
 
 | 工具 | 用途 |
 | --- | --- |
-| `list_devices`、`get_device_status` | 设备状态、采集程序版本、终端与升级条件 |
+| `list_devices`、`get_device_status` | 设备状态、地址、采集程序版本、终端与升级条件 |
 | `check_upgrade_readiness` | 汇总可升级、需首次迁移、暂缓的设备，逐台说明原因 |
 | `list_operations` | 已批准的只读诊断 |
 | `submit_operation`、`submit_batch_operation` | 诊断一台或多台设备 |

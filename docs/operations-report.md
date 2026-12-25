@@ -25,6 +25,7 @@
 | | |
 | --- | --- |
 | 修改 | 新增 `adapter/cmd/operations`、`adapter/internal/{operations,jumpserver,atomicfile}`、`deploy/scripts/upgrade.sh`；改动身份与适配服务、采集器与网关的版本上报、两个模板、入口、备份、前端的终端与版本页 |
+| 设备地址 | 采集器来源地址经网关实时上报（`lm.srcip`），SNMP/可达性用登记地址，Agent 用接入来源地址；管理员可在设备管理手动修正。显示在设备详情、设备列表（管理页）与 MCP，仅供查看 |
 | 数据 | 新增数据卷 `litemon-operations`、`litemon-operations-key`；模板增加只读监控项。迁移按编号执行一次 |
 | 测试 | `python3 tests/e2e/upgrade.py --old 0cd66a1 --old-version 1.1.0`；`python3 tests/e2e/terminal.py …` |
 | 回滚 | `docker compose stop operations`，或退回 1.1.0 |

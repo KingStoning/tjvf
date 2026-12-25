@@ -155,7 +155,9 @@
 			"label": "Device information",
 			"detail": "Details",
 			"alerts": "Alerts"
-		}
+		},
+		"ip": "Address",
+		"ipManual": "(manual)"
 	},
 	"chart": {
 		"range": "Time range",
@@ -271,7 +273,10 @@
 			"groupTitle": "Edit {{name}}",
 			"groupHint": "Only authorised users of the new group can see this device.",
 			"revokeTitle": "Revoke {{name}}",
-			"revokeHint": "Data is rejected at once and the device leaves the panel. History is kept and the device can be approved again."
+			"revokeHint": "Data is rejected at once and the device leaves the panel. History is kept and the device can be approved again.",
+			"ip": "Address",
+			"ipHint": "IPv4 or IPv6, comma-separated; leave empty to auto-detect",
+			"ipAuto": "Auto-detected, may leave empty"
 		},
 		"maintenance": {
 			"hint": "Data is still collected during maintenance, but no notifications are sent.",
