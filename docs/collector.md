@@ -165,6 +165,59 @@ sh install-on-device.sh --uninstall
 
 停止程序、还原开机启动并删除文件。安装后没有改动过的开机脚本恢复为原文件；改动过的只去掉安装时加入的部分。安装时用过 `--dir` 或 `--remount` 的，卸载时也要加上。最后到面板撤销设备。
 
+## PS5
+
+**尚未在实机上验证。** 只适用于你自己的、已经能加载 ELF 程序（payload）的主机，本项目不提供也不说明如何做到这一点。未改动的系统不能运行第三方程序，只能在同一内网用[可达性检查](admin-guide.md#接入设备)。
+
+PS5 的系统由 FreeBSD 11 改造而来，采集器在上面使用另一套读取方式，上报内容、签名与网关都不变，IP 变化同样自动更新。面板不提供现成的程序，需要在一台 Linux 电脑上构建。
+
+1. 安装 [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk)。以下固定为 v0.50，提交号应为 `4122b714c7e7a9449d403812b9d640bf7a55af3f`，不同时不要继续：
+
+   ```bash
+   sudo apt-get install -y clang-18 lld-18 make socat wget git
+   ```
+
+   ```bash
+   git clone --depth 1 --branch v0.50 https://github.com/ps5-payload-dev/sdk ps5-sdk && git -C ps5-sdk rev-parse HEAD
+   ```
+
+   ```bash
+   sudo make -C ps5-sdk DESTDIR=/opt/ps5-payload-sdk install
+   ```
+
+2. 在本仓库构建，产物在 `collector/build/ps5-x86_64/`：
+
+   ```bash
+   make -C collector ps5 PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
+   ```
+
+3. 在面板生成旧固件的安装命令，架构选 `x86_64`，数据分区填 `/user`，在电脑上执行。只使用其中的 `litemon-pack/litemon.conf`，用你平时传文件的方式放到主机的 `/data/litemon/litemon.conf`。网关是域名时，必须在文件中加一行 `dns=路由器或公共 DNS 的 IP`。
+4. 先发送自检程序，采样 5 秒后显示结果，不上报数据。加载器的端口不是 9021 时用 `-p` 指定：
+
+   ```bash
+   /opt/ps5-payload-sdk/bin/prospero-deploy -h 主机的IP collector/build/ps5-x86_64/litemon-check.elf
+   ```
+
+5. 自检正常后发送采集程序。显示“网关已接受上报”后可以关闭窗口，再到面板确认设备仍在更新：
+
+   ```bash
+   /opt/ps5-payload-sdk/bin/prospero-deploy -h 主机的IP collector/build/ps5-x86_64/litemon-collector.elf
+   ```
+
+自检时请核对：
+
+| 内容 | 说明 |
+| --- | --- |
+| `读不到 …` | 系统没有提供这一项，对应的指标在面板上显示 —，不影响其他指标。`kern.cp_times` 只在没有 `kern.cp_time` 时使用 |
+| `"disk"` 的 `state` 为 2 | `disk_mount` 不是挂载点。从自检列出的“分区”中选一个写入配置 |
+| `"rx"`、`"tx"` 为 `null` | 对照自检列出的“网卡”，把正在使用的一个写入 `interface=` |
+| 提示无法放弃特权 | 程序不会以特权运行，请反馈系统版本 |
+
+- 主机关机或休眠时显示失联。完全重启后需要重新加载，没有开机自启动。
+- 短暂休眠后，网关可能把它当作另一台设备，最多约 3 分钟后自动恢复。
+- 不要重复加载采集程序，否则会有两份同时上报。
+- 内存按空闲与非活动内存估算，可能不含系统为游戏单独保留的部分。
+
 ## 排查
 
 `litemon-collector -t -c /etc/litemon.conf` 采样 5 秒并打印结果，再检查能否连接网关，不上报数据。

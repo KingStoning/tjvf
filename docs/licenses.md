@@ -10,6 +10,7 @@
 | 字体 | 无 | — | 不打包，使用系统字体 |
 | `adapter/`、`collector/gateway/` | Go 标准库 | BSD-3-Clause | 没有第三方依赖 |
 | `collector/` | musl（静态链接） | MIT | 发布二进制时随附 musl 版权声明 |
+| PS5 程序（可选） | ps5-payload-sdk | GPL-3.0-or-later，头文件为 BSD | 仓库、镜像与发布物都不包含。自行构建的程序会链接其启动代码，再分发时须遵守该许可 |
 | Zabbix 7.0 | 官方镜像 | AGPL-3.0 | 不修改源码与数据库结构，只经 API 与 trapper 协议通信 |
 | PostgreSQL、nginx、age | 官方镜像与 Alpine 软件包 | PostgreSQL、BSD-2-Clause、BSD-3-Clause | 原样使用 |
 
