@@ -1,4 +1,4 @@
-/* 采样：只读取 /proc 与 /sys 中固定的系统统计值。 */
+/* 采样：只读取固定的系统统计值。Linux 来自 /proc 与 /sys，FreeBSD 系（含 PS5）来自 sysctl。 */
 #ifndef LITEMON_SAMPLE_H
 #define LITEMON_SAMPLE_H
 
@@ -31,8 +31,13 @@ struct record {
     int64_t disk_avail;
 };
 
+#ifdef __FreeBSD__
+/* 自检时列出读不到的统计值、可选的分区与网卡，供实机核对。 */
+void describe_system(void);
+#else
 /* 测试时改为夹具目录，默认 /proc 与 /sys。 */
 extern const char *proc_root, *sys_root;
+#endif
 
 int read_cpu(uint64_t *total, uint64_t *idle);
 int read_memory(int *pct, int *estimated);

@@ -1,0 +1,44 @@
+{
+ "kind": "freebsd",
+ "time": "2026-12-25T16:26:34Z",
+ "commit": "3884d792802ed7f6c8841691d3866b30264219fe",
+ "environment": "qemu-system-x86_64（TCG），FreeBSD-11.4-RELEASE-amd64.qcow2，2 核、1024 MiB",
+ "results": [
+  {
+   "case": "source-freebsd-11.4",
+   "test": "source-test",
+   "arch": "not-applicable",
+   "specified": {
+    "cpu": "x86_64",
+    "os": "freebsd 11.4"
+   },
+   "observed": {
+    "machine": "amd64",
+    "kernel": "11.4-RELEASE",
+    "os": "freebsd 11.4",
+    "userspace_bits": 64,
+    "endian": "little",
+    "compiler": "FreeBSD clang 10.0.0，-Werror",
+    "unit_tests": "29 项检查，0 项失败",
+    "metrics": [
+     "cpu",
+     "mem",
+     "rx",
+     "tx",
+     "uptime",
+     "disk"
+    ],
+    "self_test": "磁盘使用率与可用空间同 df 一致，流量累计同 netstat 一致",
+    "gateway": "经本仓库的网关上报并写入模拟的监控中心",
+    "process": "以 nobody 运行，没有监听端口，没有引用禁用符号"
+   },
+   "sha256": "not-applicable",
+   "result": "pass",
+   "problems": []
+  }
+ ],
+ "not_run": [
+  "PS5 实机",
+  "用 ps5-payload-sdk 构建"
+ ]
+}

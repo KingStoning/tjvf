@@ -9,7 +9,12 @@
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef __FreeBSD__
+#include <sys/types.h>
+#include <sys/resource.h>
+#else
 #include <sys/prctl.h>
+#endif
 #include <time.h>
 #include <unistd.h>
 
@@ -19,6 +24,14 @@
 
 #ifndef VERSION
 #define VERSION "dev"
+#endif
+
+/* PS5 的构建改用自己的位置，并另有一个只做自检的程序：加载器不能传递命令行选项。 */
+#ifndef CONFIG_PATH
+#define CONFIG_PATH "/etc/litemon.conf"
+#endif
+#ifndef SELF_TEST
+#define SELF_TEST 0
 #endif
 
 #define MAX_BACKOFF_MS 300000u
@@ -59,7 +72,11 @@ static int drop_privileges(unsigned uid)
 #ifdef PR_SET_NO_NEW_PRIVS
     prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); /* 3.5 以前的内核不支持，忽略 */
 #endif
+#ifdef __FreeBSD__
+    setrlimit(RLIMIT_CORE, &(struct rlimit){0, 0}); /* 内存中有密钥，不产生转储 */
+#else
     prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+#endif
     return 0;
 }
 
@@ -114,6 +131,9 @@ static int self_test(struct config *c)
         return 1;
     puts(out);
     fflush(stdout);
+#ifdef __FreeBSD__
+    describe_system();
+#endif
     /* 网络问题只提示。安装时可能还没有接线，不影响采样结果。 */
     if (gateway_resolve(c))
         fprintf(stderr, "提醒：无法解析网关域名 %s，请检查设备的 DNS 设置\n", c->gateway_host);
@@ -146,12 +166,16 @@ static const char *describe(enum send_result rc, int status)
 /* 脱离启动它的程序：不随终端退出，也不占用继承来的文件，以免妨碍关机时卸载分区。 */
 static void detach(void)
 {
+#ifndef __FreeBSD__
     int fd;
+#endif
 
     signal(SIGHUP, SIG_IGN);
     setsid();
+#ifndef __FreeBSD__ /* PS5 的运行库自己占用几个文件，不能替它关闭 */
     for (fd = 3; fd < 256; fd++)
         close(fd);
+#endif
 }
 
 /* 只在结果变化时输出一行，避免持续写日志。 */
@@ -238,10 +262,10 @@ static void run(struct config *c)
 
 int main(int argc, char **argv)
 {
-    const char *path = "/etc/litemon.conf";
+    const char *path = CONFIG_PATH;
     struct config c;
     char err[160];
-    int opt, test = 0;
+    int opt, test = SELF_TEST;
 
     while ((opt = getopt(argc, argv, "c:tVh")) != -1) {
         switch (opt) {

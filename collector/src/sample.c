@@ -4,8 +4,10 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/statvfs.h>
 #include <unistd.h>
+
+#ifndef __FreeBSD__ /* FreeBSD 系（含 PS5）没有 /proc，读取方式见 sample_bsd.c */
+#include <sys/statvfs.h>
 
 const char *proc_root = "/proc", *sys_root = "/sys";
 
@@ -290,6 +292,7 @@ int mount_state(const char *mount)
     close(l.fd);
     return state;
 }
+#endif
 
 int disk_percent(uint64_t blocks, uint64_t bfree, uint64_t bavail)
 {
@@ -306,6 +309,7 @@ int disk_percent(uint64_t blocks, uint64_t bfree, uint64_t bavail)
     return all ? (int)((used * 10000 + all / 2) / all) : 10000;
 }
 
+#ifndef __FreeBSD__
 void read_disk(const char *mount, struct record *r)
 {
     struct statvfs s;
@@ -325,6 +329,7 @@ void read_disk(const char *mount, struct record *r)
     if (r->disk_pct != UNKNOWN && unit && s.f_bavail <= (uint64_t)INT64_MAX / unit)
         r->disk_avail = (int64_t)(s.f_bavail * unit);
 }
+#endif
 
 void take_counters(struct counters *c, const char *interface, uint64_t now_ms)
 {

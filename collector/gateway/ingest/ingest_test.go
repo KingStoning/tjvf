@@ -319,6 +319,23 @@ func TestCloneIsRejectedButRebootAndReplacementAreNot(t *testing.T) {
 	ok("replacement after the original is lost", 200, body(bootA, 700000, ""))
 }
 
+// PS5 没有开机标识，只能凭运行时间区分。
+func TestDeviceWithoutBootIDIsIdentifiedByUptime(t *testing.T) {
+	e := setup(t)
+	for _, c := range []struct {
+		name   string
+		uptime int64
+		want   int
+	}{{"first", 5000, 200}, {"next", 5060, 200}, {"clone running for longer", 90000, 412}, {"original still accepted", 5120, 200}, {"reboot", 20, 200}} {
+		if code, _ := e.post(sent{body: body("", c.uptime, "")}); code != c.want {
+			t.Errorf("%s: %d, want %d", c.name, code, c.want)
+		}
+		if c.want == 200 {
+			e.now = e.now.Add(time.Minute)
+		}
+	}
+}
+
 func TestDiskSampleIsWrittenOnce(t *testing.T) {
 	e := setup(t)
 	step := func(up int64, extra string) {

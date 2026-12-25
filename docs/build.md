@@ -42,6 +42,8 @@ cd collector && make test && make release audit ZIG=/path/to/zig
 
 产物在 `collector/build/<架构>/`，校验和在 `SHA256SUMS`。每个架构都会单独构建并检查体积、静态链接和禁用的系统调用。
 
+PS5 所用的采样代码用 `make bsd-check ZIG=…` 确认可以编译，在 FreeBSD 11 或更新的系统上执行 `sh tests/bsd.sh` 测试。构建 PS5 程序见[旧机采集器](collector.md#ps5)。
+
 在 2.6.39 与 4.1.0 内核的仿真机中验证，需要 `qemu-system-arm`、`qemu-arm`、`mke2fs` 和 root 权限：
 
 ```bash

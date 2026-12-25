@@ -57,7 +57,7 @@ jobs:
       - run: pip install --user ziglang==0.17.1
       - run: |
           printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' > "$RUNNER_TEMP/zig" && chmod +x "$RUNNER_TEMP/zig"
-          make -C collector release audit ZIG="$RUNNER_TEMP/zig"
+          make -C collector release audit bsd-check ZIG="$RUNNER_TEMP/zig"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: collector
