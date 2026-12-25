@@ -8,6 +8,7 @@
 #   --pack 目录      旧固件：在当前电脑生成离线安装包，不改动当前电脑
 #   --arch 架构      旧固件的架构，与 --pack 一起使用
 #   --hostname 名称  代替本机主机名
+#   --update         已安装的 Agent：补上公网 IP 自动更新，不需要安装码，设备编号与密钥不变
 #   --uninstall      停止上报并删除本脚本写入的配置
 #
 # 本脚本只安装官方 Zabbix Agent 并写入只读配置：不监听端口，不接受远程命令。
@@ -90,6 +91,45 @@ install_package() {
 	esac
 }
 
+# Agent 每分钟向面板询问自己的来源地址。网址写在本机配置中，只放行这一个，监控中心不能改成别的。
+address_lines() {
+	case "$server" in
+	*[!A-Za-z0-9.:/_-]*) say "提醒：面板地址含有特殊字符，公网 IP 不会自动更新" >&2 ;;
+	*) printf '%s\n' "Alias=lm.srcip:web.page.get[$server/api/v1/ip]" "AllowKey=web.page.get[$server/api/v1/ip]" ;;
+	esac
+}
+
+secure() { # 文件
+	chown root:zabbix "$1"
+	chmod 640 "$1"
+}
+
+restart_agent() {
+	systemctl restart zabbix-agent
+	sleep 2
+	systemctl is-active --quiet zabbix-agent || die "Agent 没有启动，请查看 journalctl -u zabbix-agent"
+	zabbix_agentd -c "$CONF" -t lm.srcip 2>/dev/null | grep -q '^ip=' ||
+		say "提醒：没有从 $server 取得本机的公网 IP，监控不受影响，但面板上的 IP 不会自动更新。请确认面板已升级"
+}
+
+update() {
+	[ "$(id -u)" = 0 ] || die "需要 root 权限。请先执行 sudo -i，再运行本命令"
+	ours || die "没有找到由本脚本写入的 Agent 配置"
+	{
+		grep -Ev '^(Alias=lm\.srcip:|AllowKey=web\.page\.get\[.*/api/v1/ip\]$|DenyKey=\*$)' "$CONF"
+		address_lines
+		echo 'DenyKey=*'
+	} >"$CONF.new"
+	secure "$CONF.new"
+	zabbix_agentd -c "$CONF.new" -t agent.ping >/dev/null || {
+		rm -f "$CONF.new"
+		die "新配置自检失败，未做任何改动"
+	}
+	mv "$CONF.new" "$CONF"
+	restart_agent
+	say "更新完成。公网 IP 变化后，面板约一分钟内自动更新"
+}
+
 agent() {
 	[ "$(id -u)" = 0 ] || die "需要 root 权限。请先执行 sudo -i，再运行本命令"
 	[ "$(uname -s)" = Linux ] || die "只支持 Linux"
@@ -130,18 +170,16 @@ AllowKey=vm.memory.size[*]
 AllowKey=vfs.fs.get
 AllowKey=net.if.in[*]
 AllowKey=net.if.out[*]
+$(address_lines)
 DenyKey=*
 EOF
 	for f in "$PSK" "$CONF"; do
-		chown root:zabbix "$f.new"
-		chmod 640 "$f.new"
+		secure "$f.new"
 		mv "$f.new" "$f"
 	done
 	zabbix_agentd -c "$CONF" -t agent.ping >/dev/null || die "Agent 配置自检失败"
 	systemctl enable zabbix-agent >/dev/null 2>&1
-	systemctl restart zabbix-agent
-	sleep 2
-	systemctl is-active --quiet zabbix-agent || die "Agent 没有启动，请查看 journalctl -u zabbix-agent"
+	restart_agent
 	say "安装完成：$(field name)（$(field node_id)），分组 $(field group)"
 	target=$(field server)
 	if command -v bash >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1 &&
@@ -213,6 +251,7 @@ main() {
 			shift
 			;;
 		--replace) replace=1 ;;
+		--update) action=update ;;
 		--uninstall) action=uninstall ;;
 		*) die "未知选项 $1" ;;
 		esac
@@ -222,10 +261,14 @@ main() {
 		uninstall
 		return
 	fi
+	case "$server" in https://?*) ;; *) die "--server 应为 https 地址" ;; esac
+	if [ "$action" = update ]; then
+		update
+		return
+	fi
 	need curl
 	code=${LITEMON_CODE:-}
 	unset LITEMON_CODE
-	case "$server" in https://?*) ;; *) die "--server 应为 https 地址" ;; esac
 	case "$code" in
 	*[!0-9a-z_]*) die "安装码无效" ;;
 	lmi_?*) ;;

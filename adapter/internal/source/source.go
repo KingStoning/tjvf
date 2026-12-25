@@ -80,6 +80,7 @@ type Source struct {
 
 type archived struct {
 	clock     int64
+	ip        string
 	checkedAt time.Time
 }
 
@@ -371,13 +372,14 @@ func newProblem(p problemRow) (Problem, bool) {
 	return out, out.Event != "" && out.NodeID != "" && !strings.Contains(out.NodeID, "{")
 }
 
-// resolveArchived 为没有最新值的设备查找历史中的最后一次上报，区分“从未上报”和“失联很久”。
+// resolveArchived 为没有最新值的设备查找历史中的最后一次上报与来源地址，区分“从未上报”和“失联很久”。
 func (s *Source) resolveArchived(ctx context.Context, token string, hosts map[string]*node.Host) error {
 	now := s.now()
 	type lookup struct {
 		host *node.Host
-		rows [2][]struct {
+		rows [3][]struct {
 			Clock string `json:"clock"`
+			Value string `json:"value"`
 		}
 	}
 	var lookups []*lookup
@@ -389,14 +391,14 @@ func (s *Source) resolveArchived(ctx context.Context, token string, hosts map[st
 			continue
 		}
 		if a, ok := s.archive[id]; ok && now.Sub(a.checkedAt) < archiveRecheck {
-			h.ArchivedReport = a.clock
+			h.ArchivedReport, h.ArchivedIP = a.clock, a.ip
 			continue
 		}
 		l := &lookup{host: h}
-		for i, m := range []node.Metric{node.Heartbeat, node.LastReport} {
+		for i, m := range []node.Metric{node.Heartbeat, node.LastReport, node.SrcIP} {
 			if it, ok := h.Items[m]; ok {
 				calls = append(calls, zabbix.Call{Method: "history.get", Out: &l.rows[i], Params: map[string]any{
-					"output": []string{"clock"}, "history": it.ValueType, "itemids": it.ID,
+					"output": []string{"clock", "value"}, "history": it.ValueType, "itemids": it.ID,
 					"sortfield": "clock", "sortorder": "DESC", "limit": 1,
 				}})
 			}
@@ -410,13 +412,16 @@ func (s *Source) resolveArchived(ctx context.Context, token string, hosts map[st
 		return err
 	}
 	for _, l := range lookups {
-		for _, rows := range l.rows {
+		for _, rows := range l.rows[:2] {
 			if len(rows) > 0 {
 				c, _ := strconv.ParseInt(rows[0].Clock, 10, 64)
 				l.host.ArchivedReport = max(l.host.ArchivedReport, c)
 			}
 		}
-		s.archive[l.host.HostID] = archived{clock: l.host.ArchivedReport, checkedAt: now}
+		if ip := l.rows[2]; len(ip) > 0 {
+			l.host.ArchivedIP = ip[0].Value
+		}
+		s.archive[l.host.HostID] = archived{clock: l.host.ArchivedReport, ip: l.host.ArchivedIP, checkedAt: now}
 	}
 	return nil
 }

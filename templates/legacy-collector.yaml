@@ -233,7 +233,7 @@ zabbix_export:
           type: TRAP
           key: lm.srcip
           delay: '0'
-          history: 7d
+          history: 365d
           value_type: CHAR
           trends: '0'
           allowed_hosts: '{$GATEWAY.ADDR}'

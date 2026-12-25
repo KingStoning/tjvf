@@ -74,12 +74,13 @@ func TestAddress(t *testing.T) {
 		wantIP   string
 		wantHand bool
 	}{
-		"手动优先":    {&Host{ManualIP: "203.0.113.9", ObservedIP: "198.51.100.7", Items: item("192.0.2.1", true)}, "203.0.113.9", true},
-		"实时来源地址":  {&Host{ObservedIP: "198.51.100.7", Items: item("192.0.2.1", true)}, "192.0.2.1", false},
-		"来源项不受支持": {&Host{ObservedIP: "198.51.100.7", Items: item("192.0.2.1", false)}, "198.51.100.7", false},
-		"仅自动记录":   {&Host{ObservedIP: "198.51.100.7", Items: map[Metric]Item{}}, "198.51.100.7", false},
-		"全部未知":    {&Host{Items: map[Metric]Item{}}, "", false},
-		"来源项为空":   {&Host{ObservedIP: "198.51.100.7", Items: item("  ", true)}, "198.51.100.7", false},
+		"手动优先":     {&Host{ManualIP: "203.0.113.9", ObservedIP: "198.51.100.7", Items: item("192.0.2.1", true)}, "203.0.113.9", true},
+		"实时来源地址":   {&Host{ObservedIP: "198.51.100.7", Items: item("192.0.2.1", true)}, "192.0.2.1", false},
+		"来源项不受支持":  {&Host{ObservedIP: "198.51.100.7", Items: item("192.0.2.1", false)}, "198.51.100.7", false},
+		"仅自动记录":    {&Host{ObservedIP: "198.51.100.7", Items: map[Metric]Item{}}, "198.51.100.7", false},
+		"失联前的来源地址": {&Host{ArchivedIP: "192.0.2.7", ObservedIP: "198.51.100.7", Items: item("", true)}, "192.0.2.7", false},
+		"全部未知":     {&Host{Items: map[Metric]Item{}}, "", false},
+		"来源项为空":    {&Host{ObservedIP: "198.51.100.7", Items: item("  ", true)}, "198.51.100.7", false},
 	} {
 		ip, manual := c.h.Address()
 		if ip != c.wantIP || manual != c.wantHand {

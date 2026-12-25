@@ -24,4 +24,7 @@ AllowKey=vm.memory.size[*]
 AllowKey=vfs.fs.get
 AllowKey=net.if.in[*]
 AllowKey=net.if.out[*]
+# 向面板询问本机的公网 IP，变化后面板自动更新。换成面板的实际地址，两行须一致
+Alias=lm.srcip:web.page.get[https://<面板地址>/api/v1/ip]
+AllowKey=web.page.get[https://<面板地址>/api/v1/ip]
 DenyKey=*

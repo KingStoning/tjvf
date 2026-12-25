@@ -14,9 +14,9 @@ VERSION = "7.0"
 # 适配层按 metric 标签识别指标，名称见 adapter/internal/node。
 REQUIRED = {
     "legacy-collector.yaml": {"heartbeat", "last_report", "cpu_pct", "mem_pct", "mem_estimated", "disk_pct", "disk_avail", "disk_state", "disk_mount", "net_rx", "net_tx", "uptime",
-                              "boot_id", "probe"},
+                              "boot_id", "probe", "srcip"},
     "linux-agent.yaml": {"heartbeat", "last_report", "cpu_pct", "mem_pct", "disk_pct", "disk_avail", "disk_state", "disk_mount", "net_rx", "net_tx", "uptime",
-                         "boot_id", "probe_version", "probe_variant", "probe_os", "probe_arch"},
+                         "boot_id", "probe_version", "probe_variant", "probe_os", "probe_arch", "srcip"},
     "snmpv3.yaml": {"heartbeat", "last_report", "cpu_pct", "mem_pct", "mem_estimated", "disk_pct", "disk_avail", "disk_state", "disk_mount", "net_rx", "net_tx", "uptime"},
     "reachability.yaml": {"reachable"},
     "gateway.yaml": {"heartbeat"},

@@ -78,6 +78,8 @@ type Host struct {
 	Items       map[Metric]Item
 	// ArchivedReport 是最新值窗口之外查到的最后上报时间，0 表示没有。
 	ArchivedReport int64
+	// ArchivedIP 是最新值窗口之外查到的最后来源地址，长期失联的设备据此显示最后一次的地址。
+	ArchivedIP string
 	// ObservedIP 是自动记录的地址（SNMP/可达性的登记地址，或 Agent 接入时的来源地址）。
 	ObservedIP string
 	// ManualIP 是管理员手动填写的地址，优先于自动地址。

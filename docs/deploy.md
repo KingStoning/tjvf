@@ -42,7 +42,7 @@ sudo docker compose up -d --wait
 | 8460 | 旧设备。内容有签名、不加密，见[旧机采集器](collector.md#内容不加密) | `GATEWAY_BIND`，默认仅本机，需启用 `gateway` |
 | 8088 | 管理员 | 固定为 `127.0.0.1` |
 
-443 以外的端口不能经过 CDN 代理。10051 与 8460 使用的域名须直接指向服务器。
+443 以外的端口不能经过 CDN 代理。10051 与 8460 使用的域名须直接指向服务器。443 经 Cloudflare 代理时能识别设备与用户的真实 IP；使用其他 CDN 时，Agent 显示的会是 CDN 的地址，请在设备管理里手动填写。
 
 Docker 发布的端口不受 ufw 控制，请把 `COLLECT_BIND` 绑定到采集网段的地址，或在 `DOCKER-USER` 链中限制来源。
 

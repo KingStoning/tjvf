@@ -81,6 +81,12 @@ try:
     conf = docker("exec", box, "cat", "/etc/zabbix/zabbix_agentd.conf").stdout
     ports = docker("exec", box, "sh", "-c", "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null || true").stdout
     r.check("Agent 不监听端口且只允许只读键", "StartAgents=0" in conf and "DenyKey=*" in conf and ":2742 " not in ports)
+    source = docker("inspect", box, "-f", '{{(index .NetworkSettings.Networks "litemon_public").IPAddress}}').stdout.strip()
+    told = docker("exec", box, "zabbix_agentd", "-c", "/etc/zabbix/zabbix_agentd.conf", "-t", "lm.srcip", check=False).stdout
+    other = docker("exec", box, "zabbix_agentd", "-c", "/etc/zabbix/zabbix_agentd.conf", "-t", f"web.page.get[{ENV['PUBLIC_URL']}/]", check=False).stdout
+    r.check("Agent 能取得自己的来源地址，且不能访问其他网址", f"\nip={source}" in told and mine().get("ip") == source and "ZBX_NOTSUPPORTED" in other, mine().get("ip"))
+    updated = docker("exec", box, "sh", "-c", f"CURL_CA_BUNDLE=/root/panel-ca.pem curl -fsSL {ENV['PUBLIC_URL']}/install.sh | sh -s -- --server {ENV['PUBLIC_URL']} --update", check=False)
+    r.check("更新已安装的 Agent 时配置不变", updated.returncode == 0 and docker("exec", box, "cat", "/etc/zabbix/zabbix_agentd.conf").stdout == conf, updated.stderr.strip()[-120:])
     modes = docker("exec", box, "stat", "-c", "%a %U:%G", "/etc/zabbix/litemon.psk", "/etc/zabbix/zabbix_agentd.conf").stdout.split("\n")[:2]
     r.check("凭据文件权限", modes == ["640 root:zabbix"] * 2, modes)
     again = docker("exec", box, "sh", "-c", trusted, check=False)

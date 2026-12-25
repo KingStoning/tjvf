@@ -27,7 +27,7 @@ FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c
 # 使用发行版的 nginx，安全修复随构建更新。实际版本记录在物料清单中。
 RUN apk upgrade --no-cache && apk add --no-cache 'nginx~1.30'
 COPY deploy/edge/nginx.conf /etc/nginx/nginx.conf
-COPY deploy/edge/security-headers.conf /etc/nginx/security-headers.conf
+COPY deploy/edge/security-headers.conf deploy/edge/cloudflare.conf /etc/nginx/
 COPY --from=build /src/dist /usr/share/nginx/html
 COPY --chmod=755 deploy/install/install.sh deploy/install/install-on-device.sh collector/init/litemon-collector.init /usr/share/nginx/install/
 COPY --from=collector /out /usr/share/nginx/collector

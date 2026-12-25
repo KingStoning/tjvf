@@ -47,12 +47,12 @@ def check(name, path, actual, client=ad, want=200):
 terminal = ad.get("/operations/devices")[1]["features"]["terminal"]["status"] == "ok"  # 没有堡垒机时资产查询应答 503
 node = time.strftime("contract-%H%M%S")
 approve(ad, [node], lambda i: i, next(g["id"] for g in ad.get("/session")[1]["groups"] if g["name"] == "VPS"), "")
-wait(lambda: ad.get(f"/nodes/{node}")[0] == 200, 30)
+wait(lambda: all(ad.get(f"{p}/{node}")[0] == 200 for p in ("/nodes", "/operations/devices")), 30)  # 两个服务各有缓存
 code, task = ad.post("/operations/diagnostics", {"operation": "disk", "deviceIds": [node]})
 r.check("提交诊断", code == 201, task if code != 201 else "")
 for path in doc["paths"]:
     spec = doc["paths"][path].get("get")
-    if spec and "text/csv" not in spec["responses"]["200"]["content"]:
+    if spec and "application/json" in spec["responses"]["200"]["content"]:
         target = task["id"] if "/tasks/" in path else node
         check(path, path, path.replace("{id}", target) + ("?range=1h&metrics=cpuPct,memPct" if path.endswith("history") else ""), want=503 if path == "/operations/assets" and not terminal else 200)
 check("未登录", "/nodes", "/nodes", Client(), 401)

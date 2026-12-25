@@ -205,6 +205,31 @@ zabbix_export:
           tags:
             - tag: metric
               value: last_report
+        - uuid: 1f643b34f04a40aeadddd084aa18577c
+          name: 上报来源地址
+          type: ZABBIX_ACTIVE
+          key: lm.srcip
+          delay: 1m
+          history: 365d
+          value_type: CHAR
+          trends: '0'
+          description: 'Agent 向面板询问自己的来源地址，网址由本机配置的 Alias 决定。配置中没有这一项的旧 Agent 不产生数据，面板沿用接入时的地址。'
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+            - type: REGEX
+              parameters:
+                - '\nip=([0-9A-Fa-f.:]+)\s*$'
+                - \1
+              error_handler: DISCARD_VALUE
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: srcip
         - uuid: 26170c6bc6b24511bcca3b9948270e0f
           name: 下行速率
           type: ZABBIX_ACTIVE

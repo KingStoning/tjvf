@@ -77,6 +77,7 @@ AI 生成命令 ──► 在目标机器执行 ──► 用一次性安装码�
 
 - 已有其他用途的 Agent 配置时会停下，不做改动。确认后在命令末尾加 `--replace`，原配置保留为 `zabbix_agentd.conf.before-litemon`。
 - 磁盘剩余不足或已用 95% 以上时不安装。
+- 公网 IP 变化后面板自动更新：Agent 每分钟向面板询问自己的来源地址，只放行这一个网址。早先安装的 Agent 执行一次 `--update` 即可，见[管理员手册](admin-guide.md#日常操作)。
 - 卸载：`curl -fsSL https://monitor.example.com/install.sh | sh -s -- --uninstall`，再到面板撤销设备。
 
 实际运行验证过的系统见[兼容矩阵](compatibility.md)。
