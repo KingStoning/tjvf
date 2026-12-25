@@ -8,7 +8,7 @@
 #   --pack 目录      旧固件：在当前电脑生成离线安装包，不改动当前电脑
 #   --arch 架构      旧固件的架构，与 --pack 一起使用
 #   --hostname 名称  代替本机主机名
-#   --update         已安装的 Agent：补上公网 IP 自动更新，不需要安装码，设备编号与密钥不变
+#   --update         已安装的 Agent：补上公网 IP 自动更新与版本信息，不需要安装码，设备编号与密钥不变
 #   --uninstall      停止上报并删除本脚本写入的配置
 #
 # 本脚本只安装官方 Zabbix Agent 并写入只读配置：不监听端口，不接受远程命令。
@@ -99,6 +99,28 @@ address_lines() {
 	esac
 }
 
+# 与模板一致的只读键。安装与更新都用这一份。
+key_rules() {
+	cat <<'EOF'
+# 只允许模板用到的只读键，其余一律拒绝，包括远程命令
+AllowKey=agent.ping
+AllowKey=system.uptime
+AllowKey=system.cpu.util[*]
+AllowKey=vm.memory.size[*]
+AllowKey=vfs.fs.get
+AllowKey=net.if.in[*]
+AllowKey=net.if.out[*]
+# 探针版本、系统信息与开机标识，用于版本显示、升级判断和核验终端
+AllowKey=agent.version
+AllowKey=agent.variant
+AllowKey=system.sw.arch
+AllowKey=system.sw.os[name]
+AllowKey=vfs.file.contents[/proc/sys/kernel/random/boot_id]
+EOF
+	address_lines
+	echo 'DenyKey=*'
+}
+
 secure() { # 文件
 	chown root:zabbix "$1"
 	chmod 640 "$1"
@@ -116,9 +138,9 @@ update() {
 	[ "$(id -u)" = 0 ] || die "需要 root 权限。请先执行 sudo -i，再运行本命令"
 	ours || die "没有找到由本脚本写入的 Agent 配置"
 	{
-		grep -Ev '^(Alias=lm\.srcip:|AllowKey=web\.page\.get\[.*/api/v1/ip\]$|DenyKey=\*$)' "$CONF"
-		address_lines
-		echo 'DenyKey=*'
+		# 去掉原有的同名规则再写入整份规则，管理员自己增加的内容保留在前面。
+		grep -Ev '^(Alias=lm\.srcip:|AllowKey=web\.page\.get\[.*/api/v1/ip\]$)' "$CONF" | grep -vxF "$(key_rules)"
+		key_rules
 	} >"$CONF.new"
 	secure "$CONF.new"
 	zabbix_agentd -c "$CONF.new" -t agent.ping >/dev/null || {
@@ -127,7 +149,7 @@ update() {
 	}
 	mv "$CONF.new" "$CONF"
 	restart_agent
-	say "更新完成。公网 IP 变化后，面板约一分钟内自动更新"
+	say "更新完成。面板会显示探针版本，公网 IP 变化后约一分钟内自动更新"
 }
 
 agent() {
@@ -162,16 +184,7 @@ TLSConnect=psk
 TLSPSKIdentity=$(field psk_identity)
 TLSPSKFile=$PSK
 
-# 只允许模板用到的只读键，其余一律拒绝，包括远程命令
-AllowKey=agent.ping
-AllowKey=system.uptime
-AllowKey=system.cpu.util[*]
-AllowKey=vm.memory.size[*]
-AllowKey=vfs.fs.get
-AllowKey=net.if.in[*]
-AllowKey=net.if.out[*]
-$(address_lines)
-DenyKey=*
+$(key_rules)
 EOF
 	for f in "$PSK" "$CONF"; do
 		secure "$f.new"

@@ -24,6 +24,12 @@ AllowKey=vm.memory.size[*]
 AllowKey=vfs.fs.get
 AllowKey=net.if.in[*]
 AllowKey=net.if.out[*]
+# 探针版本、系统信息与开机标识，用于版本显示、升级判断和核验终端
+AllowKey=agent.version
+AllowKey=agent.variant
+AllowKey=system.sw.arch
+AllowKey=system.sw.os[name]
+AllowKey=vfs.file.contents[/proc/sys/kernel/random/boot_id]
 # 向面板询问本机的公网 IP，变化后面板自动更新。换成面板的实际地址，两行须一致
 Alias=lm.srcip:web.page.get[https://<面板地址>/api/v1/ip]
 AllowKey=web.page.get[https://<面板地址>/api/v1/ip]

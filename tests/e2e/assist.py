@@ -85,6 +85,8 @@ try:
     told = docker("exec", box, "zabbix_agentd", "-c", "/etc/zabbix/zabbix_agentd.conf", "-t", "lm.srcip", check=False).stdout
     other = docker("exec", box, "zabbix_agentd", "-c", "/etc/zabbix/zabbix_agentd.conf", "-t", f"web.page.get[{ENV['PUBLIC_URL']}/]", check=False).stdout
     r.check("Agent 能取得自己的来源地址，且不能访问其他网址", f"\nip={source}" in told and mine().get("ip") == source and "ZBX_NOTSUPPORTED" in other, mine().get("ip"))
+    ok, _ = wait(lambda: mine().get("probeVersion"), 60, 5)
+    r.check("Agent 报告版本", ok and mine()["probe"] == "agent", mine().get("probeVersion"))
     updated = docker("exec", box, "sh", "-c", f"CURL_CA_BUNDLE=/root/panel-ca.pem curl -fsSL {ENV['PUBLIC_URL']}/install.sh | sh -s -- --server {ENV['PUBLIC_URL']} --update", check=False)
     r.check("更新已安装的 Agent 时配置不变", updated.returncode == 0 and docker("exec", box, "cat", "/etc/zabbix/zabbix_agentd.conf").stdout == conf, updated.stderr.strip()[-120:])
     modes = docker("exec", box, "stat", "-c", "%a %U:%G", "/etc/zabbix/litemon.psk", "/etc/zabbix/zabbix_agentd.conf").stdout.split("\n")[:2]
