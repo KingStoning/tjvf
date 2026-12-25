@@ -252,6 +252,8 @@ describe("管理", () => {
 
 	it("编辑时可填写或清除设备地址", async () => {
 		const { user, requests } = renderApp("/admin", { count: 3 });
+		// 管理列表显示地址（采集器的实时地址来自 /nodes）。
+		expect(await screen.findByText("203.0.113.2")).toBeVisible();
 		await user.click(await screen.findByRole("button", { name: /编辑.*001/ }));
 		const dialog = within(await screen.findByRole("dialog"));
 		const ip = dialog.getByLabelText(/^地址/);

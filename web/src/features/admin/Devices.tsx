@@ -12,6 +12,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { useNodes } from "@/hooks/use-monitoring";
 import { approveDevice, editDevice, revokeDevice } from "@/lib/api";
 import { UNKNOWN } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,14 @@ const STATUS_STYLE = {
 export function Devices() {
 	const { t } = useTranslation();
 	const query = useAdminDevices();
+	// 采集器的实时来源地址来自监控项，管理接口读不到；用设备列表（/nodes）补齐，手动地址仍以管理数据为准。
+	const nodes = useNodes();
+	const liveIP = new Map(
+		(nodes.data?.items ?? []).map((n) => [
+			n.id,
+			{ ip: n.ip, manual: n.ipManual },
+		]),
+	);
 	const [open, setOpen] = useState<{
 		action: Action;
 		device: AdminDevice;
@@ -71,6 +80,8 @@ export function Devices() {
 											data.gateways.find((item) => item.id === device.gateway)
 												?.name ?? device.gateway
 										}
+										ip={liveIP.get(device.id)?.ip || device.ip}
+										ipManual={liveIP.get(device.id)?.manual ?? device.ipManual}
 										onAction={(action) => setOpen({ action, device })}
 									/>
 								))}
@@ -88,10 +99,14 @@ export function Devices() {
 function DeviceRow({
 	device,
 	gateway,
+	ip,
+	ipManual,
 	onAction,
 }: {
 	device: AdminDevice;
 	gateway: string;
+	ip: string | null | undefined;
+	ipManual: boolean;
 	onAction: (action: Action) => void;
 }) {
 	const { t } = useTranslation();
@@ -125,10 +140,8 @@ function DeviceRow({
 			</TableCell>
 			<TableCell className="whitespace-nowrap">{gateway || UNKNOWN}</TableCell>
 			<TableCell className="min-w-28">
-				<span className="tabular-nums wrap-anywhere">
-					{device.ip || UNKNOWN}
-				</span>
-				{device.ipManual && device.ip && (
+				<span className="tabular-nums wrap-anywhere">{ip || UNKNOWN}</span>
+				{ipManual && ip && (
 					<span className="text-xs text-muted-foreground">
 						{" "}
 						{t("detail.ipManual")}
