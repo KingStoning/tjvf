@@ -15,11 +15,14 @@ T 为采样周期，默认 60 秒。没有数据时为空，界面显示 `—`�
 | `probe` | | 采集方式：`collector`、`agent`、`agent2`、`snmpv3`、`reachability` | 接入时确定 | `agent.variant` 区分两种 Agent | 接入时确定 | 接入时确定 |
 | `probeVersion` | | 采集程序报告的版本。没有报告，或超过 2 小时没有更新时为空 | `lm.probe`，1.2.0 起 | `agent.version` | — | — |
 | `ip` | | 显示地址，`ipManual` 为真表示手动填写。1.2.0 起 | `lm.srcip`（网关来源地址） | 接入时的来源地址 | 登记地址 | 登记地址 |
+| `country` | | 设备所在国家代码（ISO 3166-1 alpha-2），由离线库按 `ip` 解析，缺省表示未知或内网。1.2.0 起 | 同左 | 同左 | 同左 | 同左 |
 | `asOf` | UTC | 中心接收到心跳的时间，浏览器按本地时区显示 | `lm.heartbeat` | `agent.ping` | `lm.snmp.uptime` | `icmpping` |
 
 `lm.boot`（Agent 为 `/proc/sys/kernel/random/boot_id`）是设备的开机标识，只用于[核验终端资产](terminal.md#3-绑定并核验设备)，不在界面显示，重启后改变。
 
 `lm.srcip` 是网关看到的采集器来源地址，走公网的设备是公网 IP，内网设备是内网 IP，按小时去重只在变化时留痕。它不参与设备身份判断，面板不按 IP 合并记录。管理员可在“管理 › 设备”中手动填写或修正地址，手动值优先。
+
+`country` 由适配服务在本机用离线库（默认 db-ip.com「IP to Country Lite」，CC BY 4.0）按 `ip` 解析，设备 IP 不发送给任何外部服务；库缺失时该字段为空，面板不显示国旗与地图。配置见[部署](deploy.md)与 `deploy/geoip/README.md`。
 
 ## 状态
 

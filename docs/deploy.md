@@ -64,6 +64,17 @@ sudo docker compose ps
 sudo docker compose restart
 ```
 
+## 国家库（可选）
+
+面板可按 IP 显示设备所在国家的国旗与世界地图。国家由适配服务在本机离线解析，**设备 IP 不发送给任何外部服务**。
+
+```
+sudo scripts/geoip-update.sh
+sudo docker compose up -d adapter
+```
+
+脚本把 db-ip.com「IP to Country Lite」（CC BY 4.0）下载到 `deploy/geoip/`，适配服务重启后生效。该库每月更新，可设为每月定时任务。不配置时监控与登录照常，只是不显示国旗与地图。离线环境见 `deploy/geoip/README.md`。
+
 ## 升级
 
 已接入的设备不需要删除、重新注册或改动。以下命令在 `deploy` 目录执行。

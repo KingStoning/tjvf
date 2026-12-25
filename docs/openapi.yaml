@@ -2307,6 +2307,9 @@ components:
         ipManual:
           type: boolean
           description: 地址由管理员手动填写。1.2.0 新增
+        country:
+          type: string
+          description: 设备所在国家代码（ISO 3166-1 alpha-2），缺省表示未知或内网。1.2.0 新增
       description: 数值为 null 表示未知或未采集，不得当作零
     NodeDetail:
       allOf:

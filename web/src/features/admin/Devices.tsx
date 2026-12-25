@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/table";
 import { useNodes } from "@/hooks/use-monitoring";
 import { approveDevice, editDevice, revokeDevice } from "@/lib/api";
+import { countryFlag } from "@/lib/country";
 import { UNKNOWN } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AdminDevice, AdminDevices } from "@/types/api";
@@ -37,7 +38,7 @@ export function Devices() {
 	const liveIP = new Map(
 		(nodes.data?.items ?? []).map((n) => [
 			n.id,
-			{ ip: n.ip, manual: n.ipManual },
+			{ ip: n.ip, manual: n.ipManual, country: n.country },
 		]),
 	);
 	const [open, setOpen] = useState<{
@@ -82,6 +83,7 @@ export function Devices() {
 										}
 										ip={liveIP.get(device.id)?.ip || device.ip}
 										ipManual={liveIP.get(device.id)?.manual ?? device.ipManual}
+										country={liveIP.get(device.id)?.country}
 										onAction={(action) => setOpen({ action, device })}
 									/>
 								))}
@@ -101,12 +103,14 @@ function DeviceRow({
 	gateway,
 	ip,
 	ipManual,
+	country,
 	onAction,
 }: {
 	device: AdminDevice;
 	gateway: string;
 	ip: string | null | undefined;
 	ipManual: boolean;
+	country: string | null | undefined;
 	onAction: (action: Action) => void;
 }) {
 	const { t } = useTranslation();
@@ -140,6 +144,11 @@ function DeviceRow({
 			</TableCell>
 			<TableCell className="whitespace-nowrap">{gateway || UNKNOWN}</TableCell>
 			<TableCell className="min-w-28">
+				{countryFlag(country) && (
+					<span aria-hidden="true" className="mr-1">
+						{countryFlag(country)}
+					</span>
+				)}
 				<span className="tabular-nums wrap-anywhere">{ip || UNKNOWN}</span>
 				{ipManual && ip && (
 					<span className="text-xs text-muted-foreground">

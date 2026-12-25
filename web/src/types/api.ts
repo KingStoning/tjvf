@@ -52,6 +52,7 @@ export interface Node {
 	/** 设备地址，为 null 表示未知。ipManual 为真表示由管理员手动填写。 */
 	ip?: string | null;
 	ipManual?: boolean;
+	country?: string;
 }
 
 export interface NodeDetail extends Node {

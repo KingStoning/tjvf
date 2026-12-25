@@ -1,5 +1,5 @@
 // 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import HomeSkeleton from "@/components/loading/HomeSkeleton";
 import ServerOverview from "@/components/ServerOverview";
@@ -17,6 +17,8 @@ import {
 import { useNodes } from "@/hooks/use-monitoring";
 import { useSession } from "@/hooks/use-session";
 
+const WorldMap = lazy(() => import("@/components/WorldMap"));
+
 export default function Servers() {
 	const { i18n } = useTranslation();
 	const { data: session } = useSession();
@@ -33,7 +35,7 @@ export default function Servers() {
 		...stored,
 		group: groupTabs.includes(stored.group) ? stored.group : ALL_GROUPS,
 	};
-	const { group, query, status, sortType, sortOrder } = preferences;
+	const { group, query, status, country, sortType, sortOrder } = preferences;
 
 	const collator = useMemo(
 		() => new Intl.Collator(i18n.language, { numeric: true }),
@@ -45,10 +47,10 @@ export default function Servers() {
 			items &&
 			selectNodes(
 				items,
-				{ group, query, status, sortType, sortOrder },
+				{ group, query, status, country, sortType, sortOrder },
 				collator,
 			),
-		[items, group, query, status, sortType, sortOrder, collator],
+		[items, group, query, status, country, sortType, sortOrder, collator],
 	);
 
 	if (!data || !selected) {
@@ -75,6 +77,15 @@ export default function Servers() {
 						overview={selected.overview}
 						preferences={preferences}
 					/>
+					{preferences.map && (
+						<Suspense fallback={null}>
+							<WorldMap
+								countries={selected.overview.countries}
+								selected={country}
+								onSelect={preferences.setCountry}
+							/>
+						</Suspense>
+					)}
 					<ServerList
 						nodes={selected.nodes}
 						inline={preferences.inline}
@@ -83,6 +94,7 @@ export default function Servers() {
 							preferences.setGroup(ALL_GROUPS);
 							preferences.setQuery("");
 							preferences.setStatus("all");
+							preferences.setCountry("");
 						}}
 					/>
 				</>

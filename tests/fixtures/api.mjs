@@ -44,6 +44,9 @@ const SPECIAL = {
 	24: { cpuPct: null, txBps: null, rxBps: null },
 };
 
+// 文档用途的国家分布，覆盖多个大洲，便于演示国旗与世界地图。
+const COUNTRIES = ["JP", "US", "DE", "SG", "BR", "GB", "FR", "AU", "IN", "ZA"];
+
 export function makeDevice(index, now) {
 	const { age = 20 + (index % 30), ...special } = SPECIAL[index] ?? {};
 	const group = GROUPS[index % 10 === 9 ? 2 : index % 2];
@@ -74,6 +77,8 @@ export function makeDevice(index, now) {
 				? `198.51.100.${(index % 250) + 1}`
 				: `203.0.113.${(index % 250) + 1}`,
 		ipManual: index % 7 === 0,
+		// 测试/演示用：把设备铺到多个国家，少数内网设备没有国家。
+		country: index % 11 === 5 ? undefined : COUNTRIES[index % COUNTRIES.length],
 		...special,
 		asOf: age === null ? null : iso(now - age * 1000),
 	};

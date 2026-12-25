@@ -4,7 +4,9 @@ import {
 	ArrowsUpDownIcon,
 	ArrowUpIcon,
 	FunnelIcon,
+	GlobeAltIcon,
 	MagnifyingGlassIcon,
+	MapIcon,
 	ViewColumnsIcon,
 	XMarkIcon,
 } from "@heroicons/react/20/solid";
@@ -12,6 +14,7 @@ import { type ComponentProps, forwardRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import GroupSwitch from "@/components/GroupSwitch";
 import { OptionMenu } from "@/components/OptionMenu";
+import { countryFlag, countryName } from "@/lib/country";
 import { cn } from "@/lib/utils";
 import { NODE_STATES } from "@/types/api";
 import { STATE_META } from "./node-state";
@@ -53,9 +56,19 @@ export function ServerControls({
 	overview: Overview;
 	preferences: ListPreferences;
 }) {
-	const { t } = useTranslation();
-	const { query, setQuery, status, setStatus, inline, toggleInline } =
-		preferences;
+	const { t, i18n } = useTranslation();
+	const {
+		query,
+		setQuery,
+		status,
+		setStatus,
+		country,
+		setCountry,
+		inline,
+		toggleInline,
+		map,
+		toggleMap,
+	} = preferences;
 	const [searching, setSearching] = useState(query !== "");
 
 	const statusOptions: { value: StatusFilter; label: React.ReactNode }[] = [
@@ -76,6 +89,25 @@ export function ServerControls({
 				),
 			};
 		}),
+	];
+
+	const countryOptions: { value: string; label: React.ReactNode }[] = [
+		{
+			value: "",
+			label: (
+				<StatusOption label={t("filter.countryAll")} count={overview.total} />
+			),
+		},
+		...overview.countries.map((c) => ({
+			value: c.code,
+			label: (
+				<StatusOption
+					icon={<span aria-hidden="true">{countryFlag(c.code)}</span>}
+					label={countryName(c.code, i18n.language) || c.code}
+					count={c.count}
+				/>
+			),
+		})),
 	];
 
 	return (
@@ -119,6 +151,34 @@ export function ServerControls({
 					>
 						<ViewColumnsIcon className="size-[13px]" />
 					</RoundButton>
+					<RoundButton
+						active={map}
+						label={t("map.toggle")}
+						aria-pressed={map}
+						onClick={toggleMap}
+					>
+						<MapIcon className="size-[13px]" />
+					</RoundButton>
+					{overview.countries.length > 0 && (
+						<OptionMenu
+							align="start"
+							trigger={
+								<RoundButton
+									active={country !== ""}
+									label={
+										country === ""
+											? t("filter.country")
+											: `${t("filter.country")}：${countryName(country, i18n.language) || country}`
+									}
+								>
+									<GlobeAltIcon className="size-[13px]" />
+								</RoundButton>
+							}
+							options={countryOptions}
+							value={country}
+							onChange={setCountry}
+						/>
+					)}
 					<GroupSwitch
 						tabs={groupTabs}
 						currentTab={preferences.group}

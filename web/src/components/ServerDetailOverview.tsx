@@ -13,6 +13,7 @@ import {
 	reportAge,
 	STATE_META,
 } from "@/features/servers/node-state";
+import { countryFlag, countryName } from "@/lib/country";
 import { formatBytes, formatDuration, formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { NodeDetail } from "@/types/api";
@@ -39,7 +40,7 @@ export function useBack() {
 }
 
 export default function ServerDetailOverview({ node }: { node: NodeDetail }) {
-	const { t } = useTranslation();
+	const { t, i18n } = useTranslation();
 	const back = useBack();
 	const disk = useDiskReading(node);
 	const { icon: StateIcon, badge } = STATE_META[node.state];
@@ -117,6 +118,14 @@ export default function ServerDetailOverview({ node }: { node: NodeDetail }) {
 								{t("detail.ipManual")}
 							</span>
 						)}
+					</Info>
+				)}
+				{node.country && (
+					<Info label={t("detail.country")}>
+						<span className="wrap-anywhere">
+							{countryFlag(node.country)}{" "}
+							{countryName(node.country, i18n.language)}
+						</span>
 					</Info>
 				)}
 				{node.capabilities.includes("disk") && reporting && (

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/KingStoning/tjvf/adapter/internal/authz"
+	"github.com/KingStoning/tjvf/adapter/internal/geoip"
 	"github.com/KingStoning/tjvf/adapter/internal/history"
 	"github.com/KingStoning/tjvf/adapter/internal/node"
 	"github.com/KingStoning/tjvf/adapter/internal/ratelimit"
@@ -481,5 +482,53 @@ func TestLongLostDeviceIsOfflineNotPending(t *testing.T) {
 	_, _, b := e.get("old", "/api/v1/nodes/demo-01")
 	if b["state"] != "offline" || b["asOf"] != time.Unix(seen, 0).UTC().Format(time.RFC3339) {
 		t.Fatalf("got state=%v asOf=%v", b["state"], b["asOf"])
+	}
+}
+
+func TestCountryFromGeo(t *testing.T) {
+	now := time.Now()
+	z := &fakeZabbix{history: map[string][]obj{}}
+	z.addHost("1", "demo-01", "旧机 01", "22", "旧固件", now.Unix())
+	z.addHost("2", "vps-01", "VPS 01", "24", "VPS", now.Unix())
+	// 给两台设备自动地址（inventory oob_ip），一台落在 JP 段，一台是内网。
+	z.hosts[0]["inventory"] = obj{"oob_ip": "203.0.113.9"}
+	z.hosts[1]["inventory"] = obj{"oob_ip": "10.0.0.5"}
+	a := &fakeAuth{by: map[string]*authz.Principal{
+		"admin": {UserID: "3", Role: authz.Admin, Groups: []node.Group{oldFW, vps},
+			Nodes: map[string]bool{"demo-01": true, "vps-01": true}},
+	}}
+	token := func() (string, error) { return "service-token", nil }
+	groups := []string{"旧固件", "新固件", "VPS"}
+	geo, err := geoip.Load("../geoip/testdata/country-lite.csv")
+	if err != nil {
+		t.Fatalf("加载国家库: %v", err)
+	}
+	s := &Server{Source: source.New(z, token, groups, 10*time.Second), History: history.NewService(z, token, 2),
+		Auth: a, General: ratelimit.New(6000, 6000), HistoryLimit: ratelimit.New(60, 5), DisplayGroups: groups,
+		Now: time.Now, Geo: geo}
+	e := &env{t, z, a, s.Handler(), now}
+
+	_, _, body := e.get("admin", "/api/v1/nodes")
+	got := map[string]string{}
+	for _, it := range body["items"].([]any) {
+		m := it.(obj)
+		cc, _ := m["country"].(string)
+		got[m["id"].(string)] = cc
+	}
+	if got["demo-01"] != "JP" {
+		t.Errorf("demo-01 country = %q，想要 JP（203.0.113.9）", got["demo-01"])
+	}
+	if got["vps-01"] != "" {
+		t.Errorf("vps-01 内网地址不应有国家，得到 %q", got["vps-01"])
+	}
+}
+
+func TestNoGeoNoCountry(t *testing.T) {
+	// 未配置国家库时不应报错，也不输出 country。
+	e := setup(t)
+	e.zbx.hosts[0]["inventory"] = obj{"oob_ip": "203.0.113.9"}
+	_, raw, _ := e.get("admin", "/api/v1/nodes")
+	if strings.Contains(raw, "\"country\"") {
+		t.Errorf("未配置国家库却出现 country 字段：%s", raw)
 	}
 }

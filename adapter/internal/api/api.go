@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/KingStoning/tjvf/adapter/internal/authz"
+	"github.com/KingStoning/tjvf/adapter/internal/geoip"
 	"github.com/KingStoning/tjvf/adapter/internal/history"
 	"github.com/KingStoning/tjvf/adapter/internal/httpx"
 	"github.com/KingStoning/tjvf/adapter/internal/node"
@@ -38,6 +39,7 @@ type Server struct {
 	HistoryLimit  *ratelimit.Limiter
 	DisplayGroups []string
 	Now           func() time.Time
+	Geo           *geoip.DB // 离线国家库，可为 nil（未配置时不显示国旗/地图）
 }
 
 // SourceHealth 描述数据来源状态。
@@ -110,6 +112,7 @@ type view struct {
 	snap      *source.Snapshot
 	status    source.Status
 	now       time.Time
+	geo       *geoip.DB
 }
 
 func (s *Server) guard(next func(http.ResponseWriter, *http.Request, view)) http.HandlerFunc {
@@ -136,7 +139,7 @@ func (s *Server) guard(next func(http.ResponseWriter, *http.Request, view)) http
 			// 权限无法重新核验时，只提供标记为旧值的数据。
 			status.APIDown = true
 		}
-		next(w, r, view{principal: p, snap: snap, status: status, now: s.Now()})
+		next(w, r, view{principal: p, snap: snap, status: status, now: s.Now(), geo: s.Geo})
 	}
 }
 
@@ -166,6 +169,11 @@ func (v view) render(h *node.Host) (node.Node, bool) {
 	}
 	n := h.View(v.now, v.snap.Upstream(h, v.status, v.now))
 	n.Groups = groups
+	if n.IP != nil {
+		if cc := v.geo.Country(*n.IP); cc != "" {
+			n.Country = cc
+		}
+	}
 	return n, true
 }
 

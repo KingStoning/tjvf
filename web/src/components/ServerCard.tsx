@@ -7,6 +7,7 @@ import {
 	UsageReadings,
 } from "@/features/servers/node-readings";
 import { describeNode, hasReadings } from "@/features/servers/node-state";
+import { countryFlag } from "@/lib/country";
 import { cn } from "@/lib/utils";
 import type { Node } from "@/types/api";
 import { NodeLink } from "./NodeLink";
@@ -17,6 +18,7 @@ function ServerCard({ now, node }: { now: number; node: Node }) {
 	const { t } = useTranslation();
 	const reporting = hasReadings(node);
 	const description = describeNode(node, now, t);
+	const flag = countryFlag(node.country);
 
 	return (
 		<Card
@@ -39,6 +41,11 @@ function ServerCard({ now, node }: { now: number; node: Node }) {
 							title={node.name}
 							className="line-clamp-2 break-normal text-xs font-bold tracking-tight wrap-anywhere"
 						>
+							{flag && (
+								<span aria-hidden="true" className="mr-1">
+									{flag}
+								</span>
+							)}
 							{node.name}
 						</p>
 						<p className="hidden text-[10px] text-muted-foreground lg:block">

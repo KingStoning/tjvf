@@ -2,6 +2,8 @@
 import { NODE_STATES, type Node, type NodeState } from "@/types/api";
 
 export const ALL_GROUPS = "All";
+/** 空串表示不按国家筛选。 */
+export const ALL_COUNTRIES: string = "";
 export const SORT_TYPES = [
 	"default",
 	"name",
@@ -23,6 +25,8 @@ export const isSortOrder = (value: string): value is SortOrder =>
 	value === "asc" || value === "desc";
 export const isStatusFilter = (value: string): value is StatusFilter =>
 	value === "all" || NODE_STATES.some((state) => state === value);
+export const isCountryFilter = (value: string): value is string =>
+	value === ALL_COUNTRIES || /^[A-Z]{2}$/.test(value);
 
 const SORT_VALUE: Record<
 	Exclude<SortType, "default" | "name">,
@@ -43,13 +47,21 @@ export interface Filters {
 	group: string;
 	query: string;
 	status: StatusFilter;
+	country: string;
 	sortType: SortType;
 	sortOrder: SortOrder;
+}
+
+export interface CountryCount {
+	code: string;
+	count: number;
 }
 
 export interface Overview {
 	total: number;
 	counts: Record<NodeState, number>;
+	/** 当前分组内出现过的国家及数量，按数量降序；没有国家的设备不计入。 */
+	countries: CountryCount[];
 	/** 没有任何设备提供速率时为 null，不显示零。 */
 	upload: number | null;
 	download: number | null;
@@ -66,7 +78,7 @@ export function selectNodes(
 	filters: Filters,
 	collator: Intl.Collator,
 ): { nodes: Node[]; overview: Overview } {
-	const { group, query, status, sortType, sortOrder } = filters;
+	const { group, query, status, country, sortType, sortOrder } = filters;
 	const inGroup =
 		group === ALL_GROUPS
 			? nodes
@@ -76,10 +88,19 @@ export function selectNodes(
 		NODE_STATES.map((state) => [state, 0]),
 	) as Record<NodeState, number>;
 	for (const node of inGroup) counts[node.state] += 1;
+	const byCountry = new Map<string, number>();
+	for (const node of inGroup) {
+		if (node.country)
+			byCountry.set(node.country, (byCountry.get(node.country) ?? 0) + 1);
+	}
+	const countries: CountryCount[] = [...byCountry.entries()]
+		.map(([code, count]) => ({ code, count }))
+		.sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
 	// 概览描述当前分组，不受搜索与状态筛选影响。
 	const overview: Overview = {
 		total: inGroup.length,
 		counts,
+		countries,
 		upload: sum(inGroup, (node) => node.txBps),
 		download: sum(inGroup, (node) => node.rxBps),
 	};
@@ -88,6 +109,7 @@ export function selectNodes(
 	const matched = inGroup.filter(
 		(node) =>
 			(status === "all" || node.state === status) &&
+			(country === ALL_COUNTRIES || node.country === country) &&
 			(!needle ||
 				node.name.toLocaleLowerCase().includes(needle) ||
 				node.id.toLocaleLowerCase().includes(needle)),

@@ -4,7 +4,9 @@ import { useStoredState } from "@/hooks/use-stored-state";
 import { takeScrollPosition } from "@/lib/navigation";
 import { safeLocalStorage, safeSessionStorage } from "@/lib/storage";
 import {
+	ALL_COUNTRIES,
 	ALL_GROUPS,
+	isCountryFilter,
 	isSortOrder,
 	isSortType,
 	isStatusFilter,
@@ -35,6 +37,12 @@ export function useListPreferences() {
 		"all",
 		isStatusFilter,
 	);
+	const [country, setCountry] = useStoredState<string>(
+		safeSessionStorage,
+		"countryFilter",
+		ALL_COUNTRIES,
+		isCountryFilter,
+	);
 	const [sortType, setSortType] = useStoredState<SortType>(
 		safeLocalStorage,
 		"sortType",
@@ -56,6 +64,11 @@ export function useListPreferences() {
 		setInline(!inline);
 		safeLocalStorage.setItem("inline", inline ? "0" : "1");
 	};
+	const [map, setMap] = useState(() => safeLocalStorage.getItem("map") === "1");
+	const toggleMap = () => {
+		setMap(!map);
+		safeLocalStorage.setItem("map", map ? "0" : "1");
+	};
 	return {
 		group,
 		setGroup,
@@ -63,12 +76,16 @@ export function useListPreferences() {
 		setQuery,
 		status,
 		setStatus,
+		country,
+		setCountry,
 		sortType,
 		setSortType,
 		sortOrder,
 		setSortOrder,
 		inline,
 		toggleInline,
+		map,
+		toggleMap,
 	};
 }
 

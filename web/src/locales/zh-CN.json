@@ -91,7 +91,9 @@
 		"searchPlaceholder": "输入别名或设备编号",
 		"clear": "清除搜索内容",
 		"status": "按状态筛选",
-		"inline": "列表视图"
+		"inline": "列表视图",
+		"country": "国家",
+		"countryAll": "全部国家"
 	},
 	"sort": {
 		"label": "排序",
@@ -152,7 +154,8 @@
 			"alerts": "告警"
 		},
 		"ip": "地址",
-		"ipManual": "（手动）"
+		"ipManual": "（手动）",
+		"country": "国家/地区"
 	},
 	"chart": {
 		"range": "时间范围",
@@ -719,5 +722,11 @@
 				"回到本页确认设备变为“可申请升级”，再升级一台并核对数据连续。"
 			]
 		}
+	},
+	"map": {
+		"title": "设备分布",
+		"legend": "设备数",
+		"toggle": "地图",
+		"attribution": "IP 归属数据：DB-IP（CC BY 4.0）"
 	}
 }

@@ -42,6 +42,34 @@ describe("登录", () => {
 });
 
 describe("首页", () => {
+	it("卡片显示设备国旗", async () => {
+		renderApp("/");
+		await waitFor(() => expect(cards()).toHaveLength(24));
+		expect(card("dev-0001")).toHaveTextContent("🇯🇵"); // dev-0001 在 JP
+	});
+
+	it("可按国家筛选设备", async () => {
+		const { user } = renderApp("/");
+		await waitFor(() => expect(cards()).toHaveLength(24));
+		await user.click(screen.getByRole("button", { name: /^国家/ }));
+		// 选日本；dev-0001 在 JP，应保留，其它国家的设备被过滤掉。
+		await user.click(
+			await screen.findByRole("menuitemradio", { name: /日本/ }),
+		);
+		await waitFor(() => expect(card("dev-0001")).toBeInTheDocument());
+		expect(card("dev-0002")).toBeNull(); // dev-0002 在 US
+	});
+
+	it("可开关世界地图并点击国家分布筛选", async () => {
+		const { user } = renderApp("/");
+		await waitFor(() => expect(cards()).toHaveLength(24));
+		await user.click(screen.getByRole("button", { name: "地图" }));
+		expect(await screen.findByText("设备分布")).toBeVisible();
+		const chips = document.querySelector(".server-map-chips") as HTMLElement;
+		await user.click(within(chips).getByRole("button", { name: /日本/ }));
+		await waitFor(() => expect(card("dev-0001")).toBeInTheDocument());
+		expect(card("dev-0002")).toBeNull();
+	});
 	it("各种状态分别显示，不编造读数", async () => {
 		renderApp("/");
 		await waitFor(() => expect(cards()).toHaveLength(24));
@@ -182,6 +210,12 @@ describe("设备详情", () => {
 		renderApp("/server/dev-0001");
 		expect(await screen.findByText("203.0.113.1")).toBeVisible();
 		expect(screen.getByText("（手动）")).toBeVisible();
+	});
+
+	it("详情显示国家/地区（国旗 + 本地化名称）", async () => {
+		renderApp("/server/dev-0001"); // dev-0001 落在 JP 段
+		expect(await screen.findByText("国家/地区")).toBeVisible();
+		expect(screen.getByText(/🇯🇵\s*日本/)).toBeVisible();
 	});
 
 	it("不存在或无权访问的设备显示同样的提示", async () => {

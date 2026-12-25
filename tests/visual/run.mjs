@@ -35,8 +35,7 @@ const MASKS = {
 		["section, img", "section", "累计流量改为当前速率合计，单位改为比特每秒，插画移除"],
 	],
 	controls: [
-		["section > button svg, section > section button svg", "section > button svg", "地图、服务按钮改为搜索、状态筛选"],
-		[".rounded-3xl.cursor-pointer:not(.text-black)", "section [role=group] button[aria-pressed=false]", "未选中的分组文字加深，提高可读性"],
+		["section", "section", "左侧控制区整体改造：图标按钮改为搜索/状态/视图，并新增地图、国家筛选按钮；分组标签样式调整。整块单独审阅，右侧排序仍逐像素对照"],
 	],
 	card: [
 		["section:first-of-type > *:not(:first-child)", "section:first-of-type > *:not(:first-child)", "国旗改为状态图标，计费信息改为状态说明"],

@@ -96,7 +96,9 @@
 		"searchPlaceholder": "Name or device ID",
 		"clear": "Clear search",
 		"status": "Filter by state",
-		"inline": "List view"
+		"inline": "List view",
+		"country": "Country",
+		"countryAll": "All countries"
 	},
 	"sort": {
 		"label": "Sort",
@@ -157,7 +159,8 @@
 			"alerts": "Alerts"
 		},
 		"ip": "Address",
-		"ipManual": "(manual)"
+		"ipManual": "(manual)",
+		"country": "Country"
 	},
 	"chart": {
 		"range": "Time range",
@@ -780,5 +783,11 @@
 		"device_revoked": "Device revoked",
 		"partial": "Some values were not collected and are left empty",
 		"no_data": "Only reachability is monitored"
+	},
+	"map": {
+		"title": "Device map",
+		"legend": "Devices",
+		"toggle": "Map",
+		"attribution": "IP data: DB-IP (CC BY 4.0)"
 	}
 }

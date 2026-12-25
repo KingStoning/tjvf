@@ -171,8 +171,11 @@ services:
       ZABBIX_TOKEN_FILE: /run/token/adapter
       IDENTITY_URL: http://identity:8081
       DISPLAY_GROUPS: ${DISPLAY_GROUPS:-旧固件,新固件,VPS}
+      # 离线国家库，用于显示国旗与世界地图；文件缺失时自动跳过，不影响其它功能。
+      GEOIP_DB: ${GEOIP_DB:-/geoip/dbip-country-lite.csv.gz}
     volumes:
       - token:/run/token:ro
+      - ${GEOIP_DIR:-./geoip}:/geoip:ro
     depends_on:
       provision: { condition: service_completed_successfully }
       identity: { condition: service_healthy }

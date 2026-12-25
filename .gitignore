@@ -30,3 +30,7 @@ node_modules/
 .vscode/
 *.swp
 __pycache__/
+
+# 离线国家库数据文件（不入库，按需下载）
+deploy/geoip/*.csv
+deploy/geoip/*.csv.gz

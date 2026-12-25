@@ -37,6 +37,7 @@ const base: Filters = {
 	group: ALL_GROUPS,
 	query: "",
 	status: "all",
+	country: "",
 	sortType: "default",
 	sortOrder: "desc",
 };

@@ -109,6 +109,7 @@ type Node struct {
 	ProbeVersion   *string    `json:"probeVersion"` // 为空表示采集程序没有报告版本
 	IP             *string    `json:"ip"`           // 显示地址，为空表示未知
 	IPManual       bool       `json:"ipManual,omitempty"`
+	Country        string     `json:"country,omitempty"` // ISO 3166-1 alpha-2，离线库解析，为空表示未知/内网
 }
 
 // Upstream 描述计算状态时采集链路的健康情况。

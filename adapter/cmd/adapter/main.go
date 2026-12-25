@@ -9,6 +9,7 @@ import (
 	"github.com/KingStoning/tjvf/adapter/internal/api"
 	"github.com/KingStoning/tjvf/adapter/internal/authz"
 	"github.com/KingStoning/tjvf/adapter/internal/config"
+	"github.com/KingStoning/tjvf/adapter/internal/geoip"
 	"github.com/KingStoning/tjvf/adapter/internal/history"
 	"github.com/KingStoning/tjvf/adapter/internal/httpx"
 	"github.com/KingStoning/tjvf/adapter/internal/ratelimit"
@@ -44,6 +45,7 @@ func run() error {
 		burst     = c.Int("HISTORY_BURST", 30, 1, 1000)
 		general   = c.Int("GENERAL_RATE_PER_MIN", 600, 10, 60000)
 		parallel  = c.Int("HISTORY_CONCURRENCY", 4, 1, 64)
+		geoPath   = c.String("GEOIP_DB", "")
 	)
 	if err := c.Err(); err != nil {
 		return err
@@ -53,6 +55,17 @@ func run() error {
 	live := zabbix.New(zabbixURL, timeout, zabbix.ReadOnlyMethods...)
 	archive := zabbix.New(zabbixURL, 3*timeout, zabbix.ReadOnlyMethods...)
 	src := source.New(live, token, groups, ttl)
+	var geo *geoip.DB
+	if geoPath != "" {
+		loaded, err := geoip.Load(geoPath)
+		if err != nil {
+			slog.Warn("国家库加载失败，暂不显示国旗与地图", "path", geoPath, "error", err)
+		} else {
+			v4, v6 := loaded.Size()
+			slog.Info("国家库已加载", "ipv4", v4, "ipv6", v6)
+			geo = loaded
+		}
+	}
 	srv := &api.Server{
 		Source:        src,
 		History:       history.NewService(archive, token, parallel),
@@ -61,6 +74,7 @@ func run() error {
 		HistoryLimit:  ratelimit.New(perMinute, burst),
 		DisplayGroups: groups,
 		Now:           time.Now,
+		Geo:           geo,
 	}
 	return httpx.Serve(listen, srv.Handler(), src.Run)
 }

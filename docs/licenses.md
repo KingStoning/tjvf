@@ -5,6 +5,8 @@
 | `web/` | nezha-dash v2.7.1 | Apache-2.0 | 保留 LICENSE 与上游提交，附 NOTICE、文件修改声明和 `MODIFICATIONS.md` |
 | 前端依赖 | npm | MIT、ISC、Apache-2.0、BSD、0BSD | 运行时依赖中没有 copyleft 许可。开发工具另有 MPL-2.0，不随产物分发 |
 | 图标 | heroicons、lucide | MIT、ISC | 随依赖使用 |
+| 世界地图路径 | 自然地球 Natural Earth 110m | 公共领域 | 由 `web/scripts/gen-world-map.mjs` 预生成为 SVG 路径，随前端打包 |
+| 国家库（可选） | db-ip.com「IP to Country Lite」 | CC BY 4.0 | 不随仓库分发，部署时下载到 `deploy/geoip/`；界面与文档注明来源 |
 | 字体 | 无 | — | 不打包，使用系统字体 |
 | `adapter/`、`collector/gateway/` | Go 标准库 | BSD-3-Clause | 没有第三方依赖 |
 | `collector/` | musl（静态链接） | MIT | 发布二进制时随附 musl 版权声明 |
