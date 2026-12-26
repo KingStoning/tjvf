@@ -3,7 +3,11 @@ import { lazy, Suspense, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import HomeSkeleton from "@/components/loading/HomeSkeleton";
 import ServerOverview from "@/components/ServerOverview";
-import { ALL_GROUPS, selectNodes } from "@/features/servers/selectors";
+import {
+	ALL_COUNTRIES,
+	ALL_GROUPS,
+	selectNodes,
+} from "@/features/servers/selectors";
 import { ServerControls } from "@/features/servers/server-controls";
 import { ServerList } from "@/features/servers/server-list";
 import {
@@ -35,13 +39,17 @@ export default function Servers() {
 		...stored,
 		group: groupTabs.includes(stored.group) ? stored.group : ALL_GROUPS,
 	};
-	const { group, query, status, country, sortType, sortOrder } = preferences;
+	const { group, query, status, sortType, sortOrder } = preferences;
 
 	const collator = useMemo(
 		() => new Intl.Collator(i18n.language, { numeric: true }),
 		[i18n.language],
 	);
 	const items = data?.items;
+	// 设备更换 IP 后国家可能变化。保存的国家已没有设备时回到全部，避免列表变空。
+	const country = items?.some((node) => node.country === stored.country)
+		? stored.country
+		: ALL_COUNTRIES;
 	const selected = useMemo(
 		() =>
 			items &&
@@ -75,7 +83,7 @@ export default function Servers() {
 					<ServerControls
 						groupTabs={groupTabs}
 						overview={selected.overview}
-						preferences={preferences}
+						preferences={{ ...preferences, country }}
 					/>
 					{preferences.map && (
 						<Suspense fallback={null}>

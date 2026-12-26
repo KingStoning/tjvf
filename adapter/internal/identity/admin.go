@@ -314,8 +314,15 @@ func (s *Server) approveDevice(ctx context.Context, c caller, id string, in appr
 	if in.Gateway != "" {
 		tags = append(tags, tag{"gateway", in.Gateway})
 	}
-	return s.Zabbix.Do(ctx, token, "host.update", map[string]any{
-		"hostid": h.HostID, "name": name, "status": 0, "groups": groups, "tags": tags}, nil)
+	if err := s.Zabbix.Do(ctx, token, "host.update", map[string]any{
+		"hostid": h.HostID, "name": name, "status": 0, "groups": groups, "tags": tags}, nil); err != nil {
+		return err
+	}
+	if s.Assist != nil && s.Assist.Registry != nil {
+		// 撤销时网关停用了它的密钥，重新接入须一并恢复，否则网关继续拒收。
+		return s.Assist.Registry.SetEnabled(h.Host, true)
+	}
+	return nil
 }
 
 type editRequest struct {
@@ -403,7 +410,7 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request, c caller) {
 		}
 		if s.Assist != nil && s.Assist.Registry != nil {
 			// 中心已拒收数据，登记表清理失败不影响撤销结果。
-			if err := s.Assist.Registry.Remove(h.Host); err != nil {
+			if err := s.Assist.Registry.SetEnabled(h.Host, false); err != nil {
 				slog.Error("网关登记表清理失败", "error", err)
 			}
 		}

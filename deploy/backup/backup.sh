@@ -36,8 +36,8 @@ now() {
 	for kind in dump meta; do mv "$DIR/.litemon-$stamp.$kind.age.part" "$DIR/litemon-$stamp.$kind.age"; done
 	(cd "$DIR" && sha256sum "litemon-$stamp".*.age >"litemon-$stamp.sha256")
 	log "备份完成 litemon-$stamp $(du -h "$DIR/litemon-$stamp.dump.age" | cut -f1) 用时 $(($(date +%s) - started)) 秒"
-	# 只在新备份成功后清理，且只清理本脚本生成的文件。
-	find "$DIR" -maxdepth 1 -type f -name 'litemon-*' -mmin "+$((KEEP_DAYS * 1440))" -print -delete | while read -r f; do log "已删除过期备份 ${f##*/}"; done
+	# 只在新备份成功后清理，且只清理本脚本生成的文件。升级核对清单（litemon-upgrade-*）由管理员自行删除。
+	find "$DIR" -maxdepth 1 -type f -name 'litemon-[0-9]*' -mmin "+$((KEEP_DAYS * 1440))" -print -delete | while read -r f; do log "已删除过期备份 ${f##*/}"; done
 	rm -rf "$work"; trap - EXIT
 }
 

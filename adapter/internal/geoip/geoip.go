@@ -4,19 +4,22 @@ package geoip
 
 import (
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"encoding/csv"
 	"errors"
 	"io"
 	"net/netip"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 )
 
+// entry 按 IPv6 位数存储，IPv4 只用到映射地址的后四个字节。不保存 netip.Addr，整库占用约为原来的一半。
 type entry struct {
-	lo, hi netip.Addr
-	cc     string
+	lo, hi [16]byte
+	cc     [2]byte
 }
 
 // DB 是一份只读的 IP→国家区间库。nil 可安全查询，返回空字符串。
@@ -77,15 +80,19 @@ func parse(r io.Reader) (*DB, error) {
 		if !validCC(cc) || cc == "ZZ" || lo.Is4() != hi.Is4() || lo.Compare(hi) > 0 {
 			continue
 		}
-		e := entry{lo: lo, hi: hi, cc: cc}
+		e := entry{lo: lo.As16(), hi: hi.As16(), cc: [2]byte{cc[0], cc[1]}}
 		if lo.Is4() {
 			db.v4 = append(db.v4, e)
 		} else {
 			db.v6 = append(db.v6, e)
 		}
 	}
-	sort.Slice(db.v4, func(i, j int) bool { return db.v4[i].lo.Less(db.v4[j].lo) })
-	sort.Slice(db.v6, func(i, j int) bool { return db.v6[i].lo.Less(db.v6[j].lo) })
+	for _, list := range []*[]entry{&db.v4, &db.v6} {
+		slices.SortFunc(*list, func(a, b entry) int { return bytes.Compare(a.lo[:], b.lo[:]) })
+	}
+	if len(db.v4)+len(db.v6) == 0 {
+		return nil, errors.New("geoip: 文件中没有可用的区间")
+	}
 	return db, nil
 }
 
@@ -112,12 +119,13 @@ func (d *DB) Country(ip string) string {
 		list = d.v4
 	}
 	// 第一个 lo 严格大于 addr 的区间，候选是它的前一个。
-	i := sort.Search(len(list), func(i int) bool { return list[i].lo.Compare(addr) > 0 })
+	key := addr.As16()
+	i := sort.Search(len(list), func(i int) bool { return bytes.Compare(list[i].lo[:], key[:]) > 0 })
 	if i == 0 {
 		return ""
 	}
-	if e := list[i-1]; addr.Compare(e.hi) <= 0 {
-		return e.cc
+	if e := list[i-1]; bytes.Compare(key[:], e.hi[:]) <= 0 {
+		return string(e.cc[:])
 	}
 	return ""
 }

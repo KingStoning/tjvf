@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/KingStoning/tjvf/adapter/internal/authz"
-	"github.com/KingStoning/tjvf/adapter/internal/geoip"
 	"github.com/KingStoning/tjvf/adapter/internal/history"
 	"github.com/KingStoning/tjvf/adapter/internal/httpx"
 	"github.com/KingStoning/tjvf/adapter/internal/node"
@@ -39,7 +38,7 @@ type Server struct {
 	HistoryLimit  *ratelimit.Limiter
 	DisplayGroups []string
 	Now           func() time.Time
-	Geo           *geoip.DB // 离线国家库，可为 nil（未配置时不显示国旗/地图）
+	Geo           Countries // 离线国家库，可为 nil（未配置时不显示国旗/地图）
 }
 
 // SourceHealth 描述数据来源状态。
@@ -106,13 +105,16 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
+// Countries 把地址解析为国家代码，查不到时返回空字符串。
+type Countries interface{ Country(ip string) string }
+
 // view 是一次请求可见的数据。
 type view struct {
 	principal *authz.Principal
 	snap      *source.Snapshot
 	status    source.Status
 	now       time.Time
-	geo       *geoip.DB
+	geo       Countries
 }
 
 func (s *Server) guard(next func(http.ResponseWriter, *http.Request, view)) http.HandlerFunc {
@@ -169,7 +171,7 @@ func (v view) render(h *node.Host) (node.Node, bool) {
 	}
 	n := h.View(v.now, v.snap.Upstream(h, v.status, v.now))
 	n.Groups = groups
-	if n.IP != nil {
+	if n.IP != nil && v.geo != nil {
 		if cc := v.geo.Country(*n.IP); cc != "" {
 			n.Country = cc
 		}

@@ -60,6 +60,13 @@ describe("首页", () => {
 		expect(card("dev-0002")).toBeNull(); // dev-0002 在 US
 	});
 
+	it("保存的国家已没有设备时回到全部，列表不会变空", async () => {
+		sessionStorage.setItem("countryFilter", "IS");
+		renderApp("/");
+		await waitFor(() => expect(cards()).toHaveLength(24));
+		expect(screen.getByRole("button", { name: "国家" })).toBeVisible();
+	});
+
 	it("可开关世界地图并点击国家分布筛选", async () => {
 		const { user } = renderApp("/");
 		await waitFor(() => expect(cards()).toHaveLength(24));

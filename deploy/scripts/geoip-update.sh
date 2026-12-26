@@ -37,4 +37,4 @@ if ! gzip -t "$dest.tmp" 2>/dev/null; then
 fi
 mv "$dest.tmp" "$dest"
 echo "已更新 $dest"
-echo "重启适配服务后生效：docker compose up -d adapter"
+echo "一分钟内自动生效，不需要重启服务"

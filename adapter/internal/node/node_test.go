@@ -180,3 +180,23 @@ func TestPagingIsStableAndComplete(t *testing.T) {
 		}
 	}
 }
+
+// 名称只有大小写不同时也要有一致的先后，否则翻页会遗漏或重复。
+func TestNaturalCompareIsConsistentAcrossCase(t *testing.T) {
+	names := []string{"HK-1", "hk-2", "Hk-10", "ab", "aC", "Ab", "Az", "B1"}
+	for _, a := range names {
+		for _, b := range names {
+			if naturalCompare(a, b) != -naturalCompare(b, a) {
+				t.Errorf("%q %q 正反不一致", a, b)
+			}
+			for _, c := range names {
+				if naturalCompare(a, b) <= 0 && naturalCompare(b, c) <= 0 && naturalCompare(a, c) > 0 {
+					t.Errorf("%q %q %q 不满足传递性", a, b, c)
+				}
+			}
+		}
+	}
+	if naturalCompare("HK-2", "hk-1") <= 0 || naturalCompare("Ab", "aC") >= 0 {
+		t.Error("大小写不同时没有比较后面的内容")
+	}
+}

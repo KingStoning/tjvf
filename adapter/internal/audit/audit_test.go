@@ -133,3 +133,24 @@ func TestReadRecentFromAnotherService(t *testing.T) {
 		t.Error("核验没有发现不完整的记录")
 	}
 }
+
+func TestPartialRecordAfterPowerLossDoesNotBlockStartup(t *testing.T) {
+	l, path := newLog(t)
+	add(t, l, 3)
+	l.Close()
+	raw, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, append(raw, []byte(`{"seq":4,"event":"lo`)...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Open(filepath.Dir(path), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(t, l, 1)
+	if n, err := l.Verify(); err != nil || n != 4 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	if saved, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "partial-*.txt")); len(saved) != 1 {
+		t.Errorf("半行没有留存：%v", saved)
+	}
+}

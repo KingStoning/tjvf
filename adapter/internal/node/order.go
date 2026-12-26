@@ -67,7 +67,7 @@ func Page(nodes []Node, groupRank map[string]int, cursor string, limit int) ([]N
 	return page, base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
-// naturalCompare 让“旧机 2”排在“旧机 10”之前。
+// naturalCompare 让“旧机 2”排在“旧机 10”之前，不区分大小写。
 func naturalCompare(a, b string) int {
 	for a != "" && b != "" {
 		da, ra := digits(a)
@@ -82,8 +82,9 @@ func naturalCompare(a, b string) int {
 		}
 		r1, s1 := utf8.DecodeRuneInString(a)
 		r2, s2 := utf8.DecodeRuneInString(b)
-		if r1 != r2 {
-			return cmp.Compare(unicode.ToLower(r1), unicode.ToLower(r2))
+		// 只有大小写不同时继续比较后面的内容，否则顺序不满足传递性，翻页会遗漏或重复。
+		if c := cmp.Compare(unicode.ToLower(r1), unicode.ToLower(r2)); c != 0 {
+			return c
 		}
 		a, b = a[s1:], b[s2:]
 	}

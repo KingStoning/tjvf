@@ -61,9 +61,14 @@ func (r *Registry) Put(id, key string) error {
 	})
 }
 
-// Remove 删除设备，网关随后拒绝其上报。
-func (r *Registry) Remove(id string) error {
+// SetEnabled 停用或恢复设备。停用后网关拒绝其上报；保留密钥，重新接入时设备不需要改动。
+// 没有登记的设备不处理。
+func (r *Registry) SetEnabled(id string, enabled bool) error {
 	return r.change(func(f *registryFile) {
-		f.Devices = slices.DeleteFunc(f.Devices, func(e registryEntry) bool { return e.ID == id })
+		for i := range f.Devices {
+			if f.Devices[i].ID == id {
+				f.Devices[i].Enabled = enabled
+			}
+		}
 	})
 }

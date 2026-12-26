@@ -73,7 +73,7 @@ sudo scripts/geoip-update.sh
 sudo docker compose up -d adapter
 ```
 
-脚本把 db-ip.com「IP to Country Lite」（CC BY 4.0）下载到 `deploy/geoip/`，适配服务重启后生效。该库每月更新，可设为每月定时任务。不配置时监控与登录照常，只是不显示国旗与地图。离线环境见 `deploy/geoip/README.md`。
+脚本把 db-ip.com「IP to Country Lite」（CC BY 4.0）下载到 `deploy/geoip/`，一分钟内自动生效，不需要重启服务。该库每月更新，可设为每月定时任务。不配置时监控与登录照常，只是不显示国旗与地图。离线环境见 `deploy/geoip/README.md`。
 
 ## 升级
 

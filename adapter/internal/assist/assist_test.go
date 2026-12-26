@@ -155,13 +155,22 @@ func TestRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, step := range []error{r.Put("a", "k1"), r.Put("b", "k2"), r.Put("a", "k3"), r.Remove("b"), r.Remove("none")} {
+	for _, step := range []error{r.Put("a", "k1"), r.Put("b", "k2"), r.Put("a", "k3"), r.SetEnabled("b", false), r.SetEnabled("none", true)} {
 		if step != nil {
 			t.Fatal(step)
 		}
 	}
+	if err := r.SetEnabled("b", true); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(path); strings.Count(string(raw), "true") != 2 {
+		t.Errorf("没有恢复：%s", raw)
+	}
+	if err := r.SetEnabled("b", false); err != nil {
+		t.Fatal(err)
+	}
 	raw, _ := os.ReadFile(path)
-	if got := strings.Join(strings.Fields(string(raw)), ""); got != `{"devices":[{"id":"a","key":"k3","enabled":true}]}` {
+	if got := strings.Join(strings.Fields(string(raw)), ""); got != `{"devices":[{"id":"b","key":"k2","enabled":false},{"id":"a","key":"k3","enabled":true}]}` {
 		t.Error(got)
 	}
 }

@@ -11,9 +11,8 @@
 在部署目录执行：
 
     scripts/geoip-update.sh
-    docker compose up -d adapter
 
-脚本会下载当月的 db-ip.com「IP to Country Lite」库到本目录。该库每月更新，可设为每月定时任务。
+更新后一分钟内自动生效，不需要重启服务。脚本会下载当月的 db-ip.com「IP to Country Lite」库到本目录。该库每月更新，可设为每月定时任务。
 
 离线环境：在有网的机器上下载 `https://download.db-ip.com/free/dbip-country-lite-YYYY-MM.csv.gz`，
 拷到本目录并命名为 `dbip-country-lite.csv.gz` 即可。也兼容未压缩的 `.csv`（改 `GEOIP_DB` 指向它）。

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -400,5 +401,29 @@ func TestAssistDisabledByDefault(t *testing.T) {
 	}
 	if code, _ := e.rpc("lmk_x", "ping", nil); code != 404 {
 		t.Errorf("未启用时: %d", code)
+	}
+}
+
+// 撤销时网关停用设备的密钥，重新审核接入后设备不需要改动就能继续上报。
+func TestReapprovedCollectorIsAcceptedByGatewayAgain(t *testing.T) {
+	e, a := setupAssist(t)
+	path := filepath.Join(t.TempDir(), "registry.json")
+	registry, err := assist.OpenRegistry(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.srv.Assist.Registry = registry
+	if err := registry.Put("old-01", "the-key"); err != nil {
+		t.Fatal(err)
+	}
+	state := func() string {
+		raw, _ := os.ReadFile(path)
+		return strings.Join(strings.Fields(string(raw)), "")
+	}
+	if code, body := a.do("POST", "/api/v1/admin/devices/old-01/revoke", obj{"reason": "退役"}); code != 200 || !strings.Contains(state(), `"key":"the-key","enabled":false`) {
+		t.Fatalf("撤销: %d %v %s", code, body, state())
+	}
+	if code, body := a.do("POST", "/api/v1/admin/devices/old-01/approve", obj{"name": "旧机 01", "groupId": "22", "gateway": "", "verified": false}); code != 200 || !strings.Contains(state(), `"key":"the-key","enabled":true`) {
+		t.Errorf("重新接入: %d %v %s", code, body, state())
 	}
 }

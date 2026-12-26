@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"time"
@@ -55,16 +56,11 @@ func run() error {
 	live := zabbix.New(zabbixURL, timeout, zabbix.ReadOnlyMethods...)
 	archive := zabbix.New(zabbixURL, 3*timeout, zabbix.ReadOnlyMethods...)
 	src := source.New(live, token, groups, ttl)
-	var geo *geoip.DB
+	background := []func(context.Context){src.Run}
+	var geo api.Countries
 	if geoPath != "" {
-		loaded, err := geoip.Load(geoPath)
-		if err != nil {
-			slog.Warn("国家库加载失败，暂不显示国旗与地图", "path", geoPath, "error", err)
-		} else {
-			v4, v6 := loaded.Size()
-			slog.Info("国家库已加载", "ipv4", v4, "ipv6", v6)
-			geo = loaded
-		}
+		file := geoip.Open(geoPath)
+		geo, background = file, append(background, file.Watch)
 	}
 	srv := &api.Server{
 		Source:        src,
@@ -76,5 +72,5 @@ func run() error {
 		Now:           time.Now,
 		Geo:           geo,
 	}
-	return httpx.Serve(listen, srv.Handler(), src.Run)
+	return httpx.Serve(listen, srv.Handler(), background...)
 }

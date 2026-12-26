@@ -59,6 +59,9 @@ type Log struct {
 // Open 打开目录中的日志并接续已有链条。
 func Open(dir string, key []byte) (*Log, error) {
 	l := &Log{dir: dir, key: key}
+	if err := l.dropPartial(); err != nil {
+		return nil, err
+	}
 	files, err := l.files()
 	if err != nil {
 		return nil, err
@@ -77,6 +80,29 @@ func Open(dir string, key []byte) (*Log, error) {
 		}
 	}
 	return l, l.open()
+}
+
+// dropPartial 处理断电留下的半行。记录写完才会执行对应操作，半行对应的操作没有发生。
+// 内容另存一份备查，不让它阻止服务启动。完整但被改动的记录仍由后续校验拒绝。
+func (l *Log) dropPartial() error {
+	path := filepath.Join(l.dir, currentName)
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	end := bytes.LastIndexByte(raw, '\n') + 1
+	if end == len(raw) {
+		return nil
+	}
+	saved := filepath.Join(l.dir, fmt.Sprintf("partial-%d.txt", time.Now().UnixNano()))
+	if err := os.WriteFile(saved, raw[end:], 0o600); err != nil {
+		return err
+	}
+	slog.Error("审计日志末尾有一条没有写完的记录，已另存并移除", "bytes", len(raw)-end, "saved", filepath.Base(saved))
+	return os.Truncate(path, int64(end))
 }
 
 func (l *Log) open() error {
