@@ -73,7 +73,7 @@ describe("曲线", () => {
 
 it("刻度落在本地整点且数量有限", () => {
 	const to = new Date(2026, 0, 8, 12, 34).getTime();
-	for (const hours of [1, 24, 168]) {
+	for (const hours of [1, 24, 168, 720]) {
 		const ticks = timeTicks([to - hours * 3_600_000, to]);
 		expect(ticks.length).toBeGreaterThanOrEqual(3);
 		expect(ticks.length).toBeLessThanOrEqual(5);

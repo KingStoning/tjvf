@@ -162,7 +162,8 @@
 		"ranges": {
 			"1h": "1 小时",
 			"24h": "24 小时",
-			"7d": "7 天"
+			"7d": "7 天",
+			"30d": "30 天"
 		},
 		"noData": "该时段没有数据",
 		"gap": "无数据",
@@ -722,6 +723,33 @@
 				"回到本页确认设备变为“可申请升级”，再升级一台并核对数据连续。"
 			]
 		}
+	},
+	"hostInfo": {
+		"title": "系统信息",
+		"moreCharts": "更多性能曲线",
+		"cores": "CPU 核数",
+		"coreCount_other": "{{count}} 核",
+		"memTotal": "内存总量",
+		"diskTotal": "数据盘总量",
+		"load": "负载",
+		"load1": "1 分钟",
+		"load5": "5 分钟",
+		"load15": "15 分钟",
+		"swap": "交换分区",
+		"processes": "进程数",
+		"connections": "连接数",
+		"temp": "温度",
+		"monthTraffic": "本月流量",
+		"hourly": "30 天曲线是每小时的平均值，短时间的高峰不会显示。",
+		"traffic": "流量",
+		"trafficHint": "最近 30 天，每日上行与下行",
+		"trafficNote": "按 {{zone}} 的日期统计，由每小时平均速率换算。失联期间不计入，可能与运营商的计量略有出入。",
+		"trafficTable": "每日流量表",
+		"moreSampling": "更多指标的采样",
+		"monthUp": "本月上行",
+		"monthDown": "本月下行",
+		"date": "日期",
+		"toggleTraffic": "显示本月流量"
 	},
 	"map": {
 		"title": "设备分布",

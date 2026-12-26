@@ -116,6 +116,19 @@ AllowKey=agent.variant
 AllowKey=system.sw.arch
 AllowKey=system.sw.os[name]
 AllowKey=vfs.file.contents[/proc/sys/kernel/random/boot_id]
+# 负载、交换分区、核数、温度，以及进程与连接的个数。只有个数，没有进程名称、地址与端口
+AllowKey=system.cpu.load[all,avg1]
+AllowKey=system.cpu.load[all,avg5]
+AllowKey=system.cpu.load[all,avg15]
+AllowKey=system.cpu.num
+AllowKey=system.swap.size[,total]
+AllowKey=system.swap.size[,free]
+AllowKey=proc.num
+AllowKey=net.tcp.socket.count[,,,,established]
+AllowKey=net.udp.socket.count
+AllowKey=sensor[coretemp-isa-0000,temp,max]
+AllowKey=sensor[k10temp-pci-00c3,temp,max]
+AllowKey=sensor[thermal_zone0,temp,max]
 EOF
 	address_lines
 	echo 'DenyKey=*'

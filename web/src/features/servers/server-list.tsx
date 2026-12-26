@@ -13,11 +13,14 @@ import { EmptyState } from "./server-states";
 export function ServerList({
 	nodes,
 	inline,
+	traffic,
 	now,
 	onClearFilters,
 }: {
 	nodes: Node[];
 	inline: boolean;
+	/** 用本月流量代替实时速率。 */
+	traffic: boolean;
 	now: number;
 	onClearFilters: () => void;
 }) {
@@ -53,7 +56,7 @@ export function ServerList({
 							node={node}
 							available={terminals.has(node.id)}
 						>
-							<ServerCardInline now={now} node={node} />
+							<ServerCardInline now={now} node={node} traffic={traffic} />
 						</WithTerminal>
 					))}
 				</section>
@@ -65,7 +68,7 @@ export function ServerList({
 							node={node}
 							available={terminals.has(node.id)}
 						>
-							<ServerCard now={now} node={node} />
+							<ServerCard now={now} node={node} traffic={traffic} />
 						</WithTerminal>
 					))}
 				</section>

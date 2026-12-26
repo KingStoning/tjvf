@@ -18,6 +18,7 @@ import (
 	"github.com/KingStoning/tjvf/adapter/internal/node"
 	"github.com/KingStoning/tjvf/adapter/internal/ratelimit"
 	"github.com/KingStoning/tjvf/adapter/internal/source"
+	"github.com/KingStoning/tjvf/adapter/internal/traffic"
 	"github.com/KingStoning/tjvf/adapter/internal/zabbix"
 )
 
@@ -30,6 +31,7 @@ type fakeZabbix struct {
 	items    []obj
 	problems []obj
 	history  map[string][]obj
+	trends   []obj
 	err      error
 	calls    []zabbix.Call
 	fetches  atomic.Int32
@@ -56,6 +58,8 @@ func (f *fakeZabbix) Batch(_ context.Context, token string, calls ...zabbix.Call
 			out = f.items
 		case "problem.get":
 			out = f.problems
+		case "trend.get":
+			out = append([]obj{}, f.trends...)
 		case "history.get":
 			rows := []obj{}
 			switch ids := p["itemids"].(type) {
@@ -141,7 +145,8 @@ func setup(t *testing.T) *env {
 	}}
 	token := func() (string, error) { return "service-token", nil }
 	groups := []string{"旧固件", "新固件", "VPS"}
-	s := &Server{Source: source.New(z, token, groups, 10*time.Second), History: history.NewService(z, token, 2), Auth: a,
+	s := &Server{Source: source.New(z, token, groups, 10*time.Second), History: history.NewService(z, token, 2),
+		Traffic: traffic.New(z, token, time.UTC), Auth: a,
 		General: ratelimit.New(6000, 6000), HistoryLimit: ratelimit.New(60, 5), DisplayGroups: groups, Now: time.Now}
 	return &env{t, z, a, s.Handler(), now}
 }
@@ -172,7 +177,7 @@ func ids(body obj) string {
 
 func TestLoginRequired(t *testing.T) {
 	e := setup(t)
-	for _, p := range []string{"/api/v1/nodes", "/api/v1/nodes/demo-01", "/api/v1/nodes/demo-01/history?range=1h", "/api/v1/alerts"} {
+	for _, p := range []string{"/api/v1/nodes", "/api/v1/nodes/demo-01", "/api/v1/nodes/demo-01/history?range=1h", "/api/v1/nodes/demo-01/traffic", "/api/v1/alerts"} {
 		if code, _, _ := e.get("", p); code != 401 {
 			t.Errorf("%s anonymous: %d", p, code)
 		}
@@ -204,7 +209,7 @@ func TestScopeFiltering(t *testing.T) {
 func TestForbiddenAndMissingAreIndistinguishable(t *testing.T) {
 	e := setup(t)
 	_, missing, _ := e.get("old", "/api/v1/nodes/no-such-device")
-	for _, path := range []string{"vps-01", "secret-db", "gw-01", "vps-01/history?range=1h", "no-such/history?range=1h"} {
+	for _, path := range []string{"vps-01", "secret-db", "gw-01", "vps-01/history?range=1h", "no-such/history?range=1h", "vps-01/traffic", "secret-db/traffic", "no-such/traffic"} {
 		code, raw, _ := e.get("old", "/api/v1/nodes/"+path)
 		if code != 404 || raw != missing {
 			t.Errorf("%s: %d %s", path, code, raw)
@@ -293,7 +298,7 @@ func TestUpstreamFailureKeepsStampedValues(t *testing.T) {
 	e = setup(t)
 	token := func() (string, error) { return "service-token", nil }
 	src := source.New(e.zbx, token, []string{"旧固件", "VPS"}, 0) // ttl 为 0，每次请求都尝试刷新
-	s := &Server{Source: src, History: history.NewService(e.zbx, token, 1), Auth: e.auth, General: ratelimit.New(600, 600),
+	s := &Server{Source: src, History: history.NewService(e.zbx, token, 1), Traffic: traffic.New(e.zbx, token, time.UTC), Auth: e.auth, General: ratelimit.New(600, 600),
 		HistoryLimit: ratelimit.New(60, 60), DisplayGroups: []string{"旧固件", "VPS"}, Now: time.Now}
 	e.h = s.Handler()
 	_, _, fresh := e.get("old", "/api/v1/nodes")
@@ -424,7 +429,7 @@ func TestHistoryGroupsByValueTypeAndLimits(t *testing.T) {
 	if types[0] != "[1-1]" || types[3] != "[1-3]" {
 		t.Errorf("value types not grouped: %v", types)
 	}
-	for _, q := range []string{"", "range=30d", "range=1h&metrics=passwd", "range=1h&metrics=cpuPct,"} {
+	for _, q := range []string{"", "range=90d", "range=1h&metrics=passwd", "range=1h&metrics=cpuPct,"} {
 		if code, _, _ := e.get("old", "/api/v1/nodes/demo-01/history?"+q); code != 400 {
 			t.Errorf("%q: %d", q, code)
 		}

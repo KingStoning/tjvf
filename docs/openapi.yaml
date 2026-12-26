@@ -99,7 +99,7 @@ paths:
       tags:
       - 监控
       summary: 历史曲线
-      description: 每条曲线最多 600 点。降采样保留极值与断点。
+      description: 每条曲线最多 600 点。降采样保留极值与断点。30d 为每小时平均值。
       parameters:
       - name: id
         in: path
@@ -116,9 +116,10 @@ paths:
           - 1h
           - 24h
           - 7d
+          - 30d
       - name: metrics
         in: query
-        description: 指标，多个用逗号分隔：cpuPct、memPct、diskPct、rxBps、txBps
+        description: 指标，多个用逗号分隔：cpuPct、memPct、diskPct、rxBps、txBps、load1、load5、load15、swapPct、processCount、tcpConns、udpConns、tempC。留空时返回前五项
         required: true
         schema:
           type: string
@@ -131,6 +132,33 @@ paths:
                 $ref: '#/components/schemas/History'
         '400':
           $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '404':
+          $ref: '#/components/responses/E404'
+        '429':
+          $ref: '#/components/responses/E429'
+        '503':
+          $ref: '#/components/responses/E503'
+  /nodes/{id}/traffic:
+    get:
+      tags:
+      - 监控
+      summary: 流量统计
+      description: 本月与最近 30 天每日流量，按服务端时区划分日期。由每小时平均速率换算，失联期间不计入。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Traffic'
         '401':
           $ref: '#/components/responses/E401'
         '404':
@@ -2324,6 +2352,71 @@ components:
         country:
           type: string
           description: 设备所在国家代码（ISO 3166-1 alpha-2），缺省表示未知或内网。1.2.0 新增
+        load1:
+          type:
+          - number
+          - 'null'
+          description: 1 分钟负载
+        load5:
+          type:
+          - number
+          - 'null'
+          description: 5 分钟负载
+        load15:
+          type:
+          - number
+          - 'null'
+          description: 15 分钟负载
+        swapPct:
+          type:
+          - number
+          - 'null'
+          description: 交换分区使用率（%）。没有交换分区时为 null
+        processCount:
+          type:
+          - integer
+          - 'null'
+          description: 进程个数
+        tcpConns:
+          type:
+          - integer
+          - 'null'
+          description: 已建立的 TCP 连接个数
+        udpConns:
+          type:
+          - integer
+          - 'null'
+          description: UDP 套接字个数
+        tempC:
+          type:
+          - number
+          - 'null'
+          description: 温度（°C），取最高的一处
+        cpuCores:
+          type:
+          - integer
+          - 'null'
+          description: CPU 逻辑核数
+        memTotalBytes:
+          type:
+          - integer
+          - 'null'
+          description: 内存总量
+        diskTotalBytes:
+          type:
+          - integer
+          - 'null'
+          description: 数据盘总量
+        monthRxBytes:
+          type:
+          - integer
+          - 'null'
+          description: 本月下行流量。约 10 分钟统计一次，尚未统计或没有数据时为 null
+        monthTxBytes:
+          type:
+          - integer
+          - 'null'
+          description: 本月上行流量
       description: 数值为 null 表示未知或未采集，不得当作零
     NodeDetail:
       allOf:
@@ -2376,6 +2469,7 @@ components:
           - 1h
           - 24h
           - 7d
+          - 30d
         from:
           type: string
           format: date-time
@@ -2404,6 +2498,14 @@ components:
                 - diskPct
                 - rxBps
                 - txBps
+                - load1
+                - load5
+                - load15
+                - swapPct
+                - processCount
+                - tcpConns
+                - udpConns
+                - tempC
               unit:
                 type: string
               intervalSec:
@@ -2423,6 +2525,64 @@ components:
                   - type:
                     - number
                     - 'null'
+    Traffic:
+      type: object
+      required:
+      - id
+      - timeZone
+      - asOf
+      - month
+      - days
+      properties:
+        id:
+          type: string
+        timeZone:
+          type: string
+          description: 划分日期所用的时区，取自部署时的 TZ
+        asOf:
+          type: string
+          format: date-time
+        month:
+          type: object
+          required:
+          - from
+          - rxBytes
+          - txBytes
+          properties:
+            from:
+              type: string
+              format: date
+            rxBytes:
+              type:
+              - integer
+              - 'null'
+            txBytes:
+              type:
+              - integer
+              - 'null'
+        days:
+          type: array
+          minItems: 30
+          maxItems: 30
+          description: 从早到晚，最后一项是当天。没有数据的日期为 null
+          items:
+            type: object
+            required:
+            - date
+            - rxBytes
+            - txBytes
+            properties:
+              date:
+                type: string
+                format: date
+              rxBytes:
+                type:
+                - integer
+                - 'null'
+              txBytes:
+                type:
+                - integer
+                - 'null'
     Alert:
       type: object
       required:

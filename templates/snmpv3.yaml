@@ -143,6 +143,30 @@ zabbix_export:
           tags:
             - tag: metric
               value: disk_state
+        - uuid: 9e8d5749356745118a22c3dfa9e5c98d
+          name: 数据盘总量
+          type: DEPENDENT
+          key: lm.disk.total
+          delay: '0'
+          history: 7d
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var m = value.match(/2021\.9\.1\.6\.{$SNMP.DISK.INDEX} = [A-Za-z0-9]+: (\d+)/);
+                  if (!m) { throw 'missing'; }
+                  return Number(m[1]) * 1024;
+              error_handler: DISCARD_VALUE
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: lm.snmp.disk
+          tags:
+            - tag: metric
+              value: disk_total
         - uuid: 44c867c30bce408fab8c9909a0c48335
           name: 最近上报（每小时留痕）
           type: DEPENDENT
@@ -162,6 +186,66 @@ zabbix_export:
           tags:
             - tag: metric
               value: last_report
+        - uuid: f5a85f71913d41e595c051ffc5bf090a
+          name: 1 分钟负载
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.10.1.5.1]'
+          key: lm.load1
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+            - type: MULTIPLIER
+              parameters:
+                - '0.01'
+          tags:
+            - tag: metric
+              value: load1
+        - uuid: b8d7abf238bd46238094d18004875ac2
+          name: 15 分钟负载
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.10.1.5.3]'
+          key: lm.load15
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+            - type: MULTIPLIER
+              parameters:
+                - '0.01'
+          tags:
+            - tag: metric
+              value: load15
+        - uuid: d1b35359e4e94631b84a6641b7671bb2
+          name: 5 分钟负载
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.10.1.5.2]'
+          key: lm.load5
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+            - type: MULTIPLIER
+              parameters:
+                - '0.01'
+          tags:
+            - tag: metric
+              value: load5
         - uuid: 798a22e3858d4e89b6b484ab88d47075
           name: 内存为估算值
           type: DEPENDENT
@@ -199,6 +283,23 @@ zabbix_export:
           tags:
             - tag: metric
               value: mem_pct
+        - uuid: 6ab20895cd144aafaafed4362fa1ce4c
+          name: 内存总量
+          type: DEPENDENT
+          key: lm.mem.total
+          delay: '0'
+          history: 7d
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: 'lm.snmp.mem[total]'
+          tags:
+            - tag: metric
+              value: mem_total
         - uuid: 93fc1db59cd84cd49bb4105526529edb
           name: 下行速率
           type: SNMP_AGENT
@@ -237,6 +338,23 @@ zabbix_export:
           tags:
             - tag: metric
               value: net_tx
+        - uuid: 8f6ab8bb00ff46bfaf7b7aba2426ebf8
+          name: 进程个数
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.2.1.25.1.6.0]'
+          key: lm.procs
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: 90d
+          description: 'hrSystemProcesses，只有总数。'
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: metric
+              value: procs
         - uuid: a0c07f7c1577404fad3cd84a9c8763ca
           name: 'CPU idle（原始）'
           type: SNMP_AGENT
@@ -331,7 +449,7 @@ zabbix_export:
         - uuid: 03a42e5a09e14ea49b75f1e8ad9216ad
           name: 数据盘明细（原始）
           type: SNMP_AGENT
-          snmp_oid: 'walk[1.3.6.1.4.1.2021.9.1.2,1.3.6.1.4.1.2021.9.1.7,1.3.6.1.4.1.2021.9.1.8]'
+          snmp_oid: 'walk[1.3.6.1.4.1.2021.9.1.2,1.3.6.1.4.1.2021.9.1.6,1.3.6.1.4.1.2021.9.1.7,1.3.6.1.4.1.2021.9.1.8]'
           key: lm.snmp.disk
           delay: '{$DISK.INTERVAL}'
           history: '0'
@@ -390,6 +508,40 @@ zabbix_export:
             - type: MULTIPLIER
               parameters:
                 - '1024'
+        - uuid: 354e38ee31704a3bb993154ed33ec1f7
+          name: 交换分区空闲（原始）
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.4.4.0]'
+          key: 'lm.snmp.swap[free]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+        - uuid: 3142dd2cb329483fbb931d25d0faef65
+          name: 交换分区总量（原始）
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.2021.4.3.0]'
+          key: 'lm.snmp.swap[total]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
         - uuid: 4086931179cb4348821479b93d1a0d01
           name: 心跳
           type: SNMP_AGENT
@@ -415,6 +567,42 @@ zabbix_export:
                   value: device_lost
                 - tag: node
                   value: '{HOST.HOST}'
+        - uuid: 19851f98f1c74272b30632437d0601ae
+          name: 交换分区使用率
+          type: CALCULATED
+          key: lm.swap.pct
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          units: '%'
+          params: '100*(1-avg(//lm.snmp.swap[free],{$CPU.WINDOW})/avg(//lm.snmp.swap[total],{$CPU.WINDOW}))'
+          description: '没有交换分区时总量为 0，按没有数据处理。'
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: metric
+              value: swap_pct
+        - uuid: 643a3d4aad194c2a9ac26a750ca2a16d
+          name: TCP 连接个数
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.2.1.6.9.0]'
+          key: lm.tcp
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: 90d
+          description: 'tcpCurrEstab，已建立的连接。'
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: metric
+              value: tcp_conns
         - uuid: a0d6d8c25cb642b98e1f8bee6c66528b
           name: 运行时间
           type: SNMP_AGENT

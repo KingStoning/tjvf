@@ -14,7 +14,15 @@ import { NodeLink } from "./NodeLink";
 import { Card } from "./ui/card";
 
 /** 沿用原主题卡片的结构与尺寸。原计费信息的位置改为状态说明。 */
-function ServerCard({ now, node }: { now: number; node: Node }) {
+function ServerCard({
+	now,
+	node,
+	traffic,
+}: {
+	now: number;
+	node: Node;
+	traffic: boolean;
+}) {
 	const { t } = useTranslation();
 	const reporting = hasReadings(node);
 	const description = describeNode(node, now, t);
@@ -70,7 +78,7 @@ function ServerCard({ now, node }: { now: number; node: Node }) {
 					>
 						<section className="grid grid-cols-5 items-center gap-3">
 							<UsageReadings node={node} />
-							<RateReadings node={node} />
+							<RateReadings node={node} traffic={traffic} />
 						</section>
 					</div>
 				)}

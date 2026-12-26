@@ -17,6 +17,7 @@ import (
 	"github.com/KingStoning/tjvf/adapter/internal/node"
 	"github.com/KingStoning/tjvf/adapter/internal/ratelimit"
 	"github.com/KingStoning/tjvf/adapter/internal/source"
+	"github.com/KingStoning/tjvf/adapter/internal/traffic"
 	"github.com/KingStoning/tjvf/adapter/internal/zabbix"
 )
 
@@ -34,6 +35,7 @@ type Resolver interface {
 type Server struct {
 	Source        *source.Source
 	History       *history.Service
+	Traffic       *traffic.Service
 	Auth          Resolver
 	General       *ratelimit.Limiter
 	HistoryLimit  *ratelimit.Limiter
@@ -101,6 +103,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/nodes", s.guard(s.nodes))
 	mux.HandleFunc("GET /api/v1/nodes/{id}", s.guard(s.node))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/history", s.guard(s.history))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/traffic", s.guard(s.traffic))
 	mux.HandleFunc("GET /api/v1/alerts", s.guard(s.alerts))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { notFound(w) })
 	return mux
@@ -113,6 +116,7 @@ type view struct {
 	status    source.Status
 	now       time.Time
 	geo       *geoip.DB
+	traffic   *traffic.Service
 }
 
 func (s *Server) guard(next func(http.ResponseWriter, *http.Request, view)) http.HandlerFunc {
@@ -139,7 +143,7 @@ func (s *Server) guard(next func(http.ResponseWriter, *http.Request, view)) http
 			// 权限无法重新核验时，只提供标记为旧值的数据。
 			status.APIDown = true
 		}
-		next(w, r, view{principal: p, snap: snap, status: status, now: s.Now(), geo: s.Geo})
+		next(w, r, view{principal: p, snap: snap, status: status, now: s.Now(), geo: s.Geo, traffic: s.Traffic})
 	}
 }
 
@@ -169,6 +173,7 @@ func (v view) render(h *node.Host) (node.Node, bool) {
 	}
 	n := h.View(v.now, v.snap.Upstream(h, v.status, v.now))
 	n.Groups = groups
+	n.MonthRxBytes, n.MonthTxBytes = v.traffic.MonthOf(h.HostID)
 	if n.IP != nil {
 		if cc := v.geo.Country(*n.IP); cc != "" {
 			n.Country = cc
@@ -240,6 +245,7 @@ func (s *Server) nodes(w http.ResponseWriter, r *http.Request, v view) {
 	nodes := slices.DeleteFunc(v.visible(), func(n node.Node) bool {
 		return !inGroup(n.Groups, q.Get("group")) || (len(states) > 0 && !slices.Contains(states, n.State))
 	})
+	v.traffic.Watch(v.snap.Hosts)
 	rank := s.rank(v.principal)
 	node.Sort(nodes, rank)
 	page, next, err := node.Page(nodes, rank, q.Get("cursor"), limit)
@@ -282,7 +288,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request, v view) {
 	q := r.URL.Query()
 	rng, names, err := history.ParseQuery(h, q.Get("range"), q.Get("metrics"))
 	if err != nil {
-		badRequest(w, "range 应为 1h、24h 或 7d，metrics 应在白名单内")
+		badRequest(w, "range 应为 1h、24h、7d 或 30d，metrics 应在白名单内")
 		return
 	}
 	if ok, wait := s.HistoryLimit.Allow(v.principal.UserID); !ok {
@@ -295,17 +301,44 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	res, err := s.History.Query(r.Context(), v.principal.ScopeKey(), h, rng, names)
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			return
-		}
-		status := http.StatusServiceUnavailable
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, zabbix.ErrUnavailable) {
-			status = http.StatusGatewayTimeout
-		}
-		httpx.Error(w, status, "source_unavailable", "历史数据暂时不可用")
+		historyFailed(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, res)
+}
+
+func historyFailed(w http.ResponseWriter, err error) {
+	if errors.Is(err, context.Canceled) {
+		return
+	}
+	status := http.StatusServiceUnavailable
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, zabbix.ErrUnavailable) {
+		status = http.StatusGatewayTimeout
+	}
+	httpx.Error(w, status, "source_unavailable", "历史数据暂时不可用")
+}
+
+// traffic 返回本月与最近 30 天的流量。限流与历史查询合并计算。
+func (s *Server) traffic(w http.ResponseWriter, r *http.Request, v view) {
+	h, ok := v.snap.ByID[r.PathValue("id")]
+	if !ok || len(v.principal.Visible(h)) == 0 {
+		notFound(w)
+		return
+	}
+	if ok, wait := s.HistoryLimit.Allow(v.principal.UserID); !ok {
+		httpx.TooMany(w, wait)
+		return
+	}
+	if v.principal.Unverified {
+		httpx.Error(w, http.StatusServiceUnavailable, "source_unavailable", "历史数据暂时不可用")
+		return
+	}
+	report, err := s.Traffic.Of(r.Context(), h)
+	if err != nil {
+		historyFailed(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, report)
 }
 
 var severityNames = []string{"unclassified", "info", "warning", "average", "high", "disaster"}

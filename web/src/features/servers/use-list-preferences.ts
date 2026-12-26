@@ -69,6 +69,13 @@ export function useListPreferences() {
 		setMap(!map);
 		safeLocalStorage.setItem("map", map ? "0" : "1");
 	};
+	const [traffic, setTraffic] = useState(
+		() => safeLocalStorage.getItem("monthTraffic") === "1",
+	);
+	const toggleTraffic = () => {
+		setTraffic(!traffic);
+		safeLocalStorage.setItem("monthTraffic", traffic ? "0" : "1");
+	};
 	return {
 		group,
 		setGroup,
@@ -86,6 +93,9 @@ export function useListPreferences() {
 		toggleInline,
 		map,
 		toggleMap,
+		/** 用本月流量代替实时速率。 */
+		traffic,
+		toggleTraffic,
 	};
 }
 

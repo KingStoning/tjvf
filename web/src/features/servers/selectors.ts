@@ -65,6 +65,8 @@ export interface Overview {
 	/** 没有任何设备提供速率时为 null，不显示零。 */
 	upload: number | null;
 	download: number | null;
+	/** 是否有设备统计了本月流量。 */
+	hasTraffic: boolean;
 }
 
 const sum = (nodes: Node[], read: (node: Node) => number | null) =>
@@ -103,6 +105,9 @@ export function selectNodes(
 		countries,
 		upload: sum(inGroup, (node) => node.txBps),
 		download: sum(inGroup, (node) => node.rxBps),
+		hasTraffic: inGroup.some(
+			(node) => (node.monthRxBytes ?? node.monthTxBytes ?? null) !== null,
+		),
 	};
 
 	const needle = query.trim().toLocaleLowerCase();

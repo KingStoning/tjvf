@@ -10,6 +10,7 @@ import {
 	fetchHistory,
 	fetchNode,
 	fetchNodes,
+	fetchTraffic,
 	type NodeSnapshot,
 } from "@/lib/api";
 import type {
@@ -111,6 +112,7 @@ const HISTORY_REFRESH: Record<HistoryRange, number> = {
 	"1h": 60_000,
 	"24h": 300_000,
 	"7d": 900_000,
+	"30d": 1_800_000,
 };
 
 export function useHistory(
@@ -126,5 +128,16 @@ export function useHistory(
 		refetchInterval: HISTORY_REFRESH[range],
 		// 切换时间范围时保留上一张图，避免闪烁。
 		placeholderData: keepPreviousData,
+	});
+}
+
+/** 流量由服务端按小时统计，不需要频繁刷新。 */
+export function useTraffic(nodeId: string, enabled = true) {
+	return useQuery({
+		enabled,
+		queryKey: ["traffic", nodeId],
+		queryFn: ({ signal }) => fetchTraffic(nodeId, signal),
+		staleTime: 60_000,
+		refetchInterval: 300_000,
 	});
 }

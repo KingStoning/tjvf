@@ -89,6 +89,7 @@ export default function Servers() {
 					<ServerList
 						nodes={selected.nodes}
 						inline={preferences.inline}
+						traffic={preferences.traffic}
 						now={Date.parse(data.asOf)}
 						onClearFilters={() => {
 							preferences.setGroup(ALL_GROUPS);

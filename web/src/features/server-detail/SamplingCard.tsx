@@ -21,9 +21,14 @@ export interface SampledMetric extends ChartLine {
 export function SamplingCard({
 	metrics,
 	now,
+	hourly = false,
+	title,
 }: {
 	metrics: SampledMetric[];
 	now: number;
+	/** 曲线是每小时的平均值，不是原始采样。 */
+	hourly?: boolean;
+	title?: string;
 }) {
 	const { t } = useTranslation();
 	return (
@@ -31,8 +36,8 @@ export function SamplingCard({
 			<CardContent className="px-6 py-3">
 				<section className="flex flex-col gap-1">
 					<div className="flex items-center justify-between">
-						<p className="font-medium">{t("sampling.title")}</p>
-						<SampleTable metrics={metrics} />
+						<p className="font-medium">{title ?? t("sampling.title")}</p>
+						<SampleTable metrics={metrics} hourly={hourly} />
 					</div>
 					<table className="w-full text-xs">
 						<thead className="text-muted-foreground">
@@ -77,7 +82,13 @@ export function SamplingCard({
 }
 
 /** 曲线的表格形式，供核对数值与读屏软件使用。 */
-function SampleTable({ metrics }: { metrics: SampledMetric[] }) {
+function SampleTable({
+	metrics,
+	hourly,
+}: {
+	metrics: SampledMetric[];
+	hourly: boolean;
+}) {
 	const { t } = useTranslation();
 	const [selected, setSelected] = useState(0);
 	const metric = metrics[selected] ?? metrics[0];
@@ -93,7 +104,13 @@ function SampleTable({ metrics }: { metrics: SampledMetric[] }) {
 			<DialogContent>
 				<DialogTitle>{t("sampling.table")}</DialogTitle>
 				<DialogDescription>
-					{t(downsampled ? "sampling.reduced" : "sampling.raw")}
+					{t(
+						hourly
+							? "hostInfo.hourly"
+							: downsampled
+								? "sampling.reduced"
+								: "sampling.raw",
+					)}
 				</DialogDescription>
 				<select
 					aria-label={t("sampling.metric")}
