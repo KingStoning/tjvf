@@ -704,6 +704,8 @@ static void test_loop(void)
         CHECK(advance(&l, &c) <= 60);
     CHECK(sends == before + 1 && l.backoff == 0);
 
+    advance(&l, &c); /* 恢复可能发生在重试而不是采样的时刻，先对齐到下一次采样 */
+
     /* 系统时间后退或小幅校时不影响节奏。 */
     fake_wall_ms -= 86400000;
     CHECK(advance(&l, &c) == 60 && l.backoff == 0);
