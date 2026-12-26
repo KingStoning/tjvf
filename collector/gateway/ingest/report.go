@@ -102,10 +102,15 @@ func (r *Report) bootAt(received time.Time) time.Time {
 	return received.Add(-time.Duration(*r.Uptime+r.Age) * time.Second)
 }
 
+// sampledAt 是这条记录的采样时刻。
+func (r *Report) sampledAt(received time.Time) time.Time {
+	return received.Add(-time.Duration(r.Age) * time.Second)
+}
+
 // values 把记录转为 trapper 取值。未知字段不写入，由面板显示为 —。
 // 心跳按网关收到的时间记录，指标按采样时间记录。
 func (r *Report) values(host string, received time.Time, withDisk bool, probe, srcip string) []trapper.Value {
-	sampled := received.Add(-time.Duration(r.Age) * time.Second)
+	sampled := r.sampledAt(received)
 	out := []trapper.Value{{Host: host, Key: "lm.heartbeat", Value: "1", Clock: received.Unix(), NS: received.Nanosecond()}}
 	add := func(key, value string) {
 		out = append(out, trapper.Value{Host: host, Key: key, Value: value, Clock: sampled.Unix(), NS: sampled.Nanosecond()})

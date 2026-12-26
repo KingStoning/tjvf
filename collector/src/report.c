@@ -9,7 +9,6 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/socket.h>
-#include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -67,6 +66,14 @@ static void to_hex(const unsigned char *in, size_t len, char *out)
         *out++ = digits[in[i] & 15];
     }
     *out = 0;
+}
+
+void random_hex(char *out, size_t len)
+{
+    unsigned char raw[32];
+
+    random_bytes(raw, len);
+    to_hex(raw, len, out);
 }
 
 struct writer {
@@ -130,6 +137,43 @@ int report_encode(const struct config *c, const struct record *r, uint64_t now_m
         put(&w, "}");
     }
     put(&w, "}");
+    return w.failed ? -1 : (int)(w.p - out);
+}
+
+static void put_scaled(struct writer *w, const char *name, int v, int scale)
+{
+    if (v < 0)
+        return;
+    if (scale == 100)
+        put(w, " %s=%d.%02d", name, v / 100, v % 100);
+    else
+        put(w, " %s=%d.%d", name, v / 10, v % 10);
+}
+
+static void put_count(struct writer *w, const char *name, int64_t v)
+{
+    if (v >= 0)
+        put(w, " %s=%lld", name, (long long)v);
+}
+
+int extra_encode(const struct record *r, char *out, size_t size)
+{
+    const struct extra *x = &r->x;
+    struct writer w = {out, size, 0};
+
+    put(&w, "run=%s", r->run);
+    put_scaled(&w, "load1", x->load[0], 100);
+    put_scaled(&w, "load5", x->load[1], 100);
+    put_scaled(&w, "load15", x->load[2], 100);
+    put_scaled(&w, "swap", x->swap, 100);
+    put_scaled(&w, "temp", x->temp, 10);
+    put_count(&w, "procs", x->procs);
+    put_count(&w, "tcp", x->tcp);
+    put_count(&w, "udp", x->udp);
+    /* 以下各项为 0 没有意义，说明还没有读到。 */
+    put_count(&w, "cores", x->cores ? x->cores : UNKNOWN);
+    put_count(&w, "mem", x->mem_total ? x->mem_total : UNKNOWN);
+    put_count(&w, "disk", x->disk_total ? x->disk_total : UNKNOWN);
     return w.failed ? -1 : (int)(w.p - out);
 }
 
@@ -300,34 +344,34 @@ static void copy_token(char *out, size_t size, const char *in)
 
 int report_request(const struct config *c, const struct record *r, uint64_t now_ms, int64_t offset, char *nonce, char *out, size_t size)
 {
-    char body[640], when[24], sig[2 * SHA256_LEN + 1], probe[96], probe_sig[2 * SHA256_LEN + 1], kernel[33], machine[13];
-    struct utsname u = {.release = "", .machine = ""};
-    unsigned char rnd[8];
+    char body[640], when[24], sig[2 * SHA256_LEN + 1], probe[96], probe_sig[2 * SHA256_LEN + 1];
+    char extra[384], extra_sig[2 * SHA256_LEN + 1], release[65], hardware[65], kernel[33], machine[17];
     int n;
 
-    if (report_encode(c, r, now_ms, body, sizeof body) < 0)
+    if (report_encode(c, r, now_ms, body, sizeof body) < 0 || extra_encode(r, extra, sizeof extra) < 0)
         return -1;
-    random_bytes(rnd, sizeof rnd);
-    to_hex(rnd, sizeof rnd, nonce);
+    random_hex(nonce, 8);
     snprintf(when, sizeof when, "%lld", (long long)time(NULL) + (long long)offset);
     sign(c, sig, 5, "litemon-report-v1", c->device_id, when, nonce, body);
-    /* 版本与平台放在单独签名的请求头中。旧网关拒绝报文里的未知字段，但会忽略未知请求头。 */
-    uname(&u);
-    copy_token(kernel, sizeof kernel, u.release);
-    copy_token(machine, sizeof machine, u.machine);
+    /* 版本与平台、附加指标分别放在单独签名的请求头中。旧网关拒绝报文里的未知字段，但会忽略未知请求头。 */
+    read_system(release, hardware);
+    copy_token(kernel, sizeof kernel, release);
+    copy_token(machine, sizeof machine, hardware);
     snprintf(probe, sizeof probe, VERSION " " ABI " %s %s", kernel, machine);
     sign(c, probe_sig, 4, "litemon-probe-v1", c->device_id, nonce, probe);
+    sign(c, extra_sig, 4, "litemon-extra-v1", c->device_id, nonce, extra);
     n = snprintf(out, size,
                  "POST /v1/report HTTP/1.1\r\nHost: litemon-gateway\r\nContent-Type: application/json\r\n"
                  "Content-Length: %u\r\nConnection: close\r\nX-Litemon-Device: %s\r\nX-Litemon-Time: %s\r\n"
-                 "X-Litemon-Nonce: %s\r\nX-Litemon-Signature: %s\r\nX-Litemon-Probe: %s\r\nX-Litemon-Probe-Signature: %s\r\n\r\n%s",
-                 (unsigned)strlen(body), c->device_id, when, nonce, sig, probe, probe_sig, body);
+                 "X-Litemon-Nonce: %s\r\nX-Litemon-Signature: %s\r\nX-Litemon-Probe: %s\r\nX-Litemon-Probe-Signature: %s\r\n"
+                 "X-Litemon-Extra: %s\r\nX-Litemon-Extra-Signature: %s\r\n\r\n%s",
+                 (unsigned)strlen(body), c->device_id, when, nonce, sig, probe, probe_sig, extra, extra_sig, body);
     return n < 0 || (size_t)n >= size ? -1 : n;
 }
 
 enum send_result report_send(const struct config *c, const struct record *r, uint64_t now_ms, int64_t *offset, int *status)
 {
-    char req[1408], reply[768], nonce[17];
+    char req[1920], reply[768], nonce[17];
     int64_t gateway_time;
     int n, code;
 

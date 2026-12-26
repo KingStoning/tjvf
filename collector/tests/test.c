@@ -17,8 +17,9 @@
 #include "sample.h"
 #include "sha256.h"
 
-/* 引入主程序，以便测试把各项读数合成一条记录的过程。main 改名，不会被执行；时钟由测试控制，使采样间隔精确。 */
+/* 引入主程序，以便测试把各项读数合成一条记录的过程。main 改名，不会被执行；时钟与上报结果由测试控制。 */
 static uint64_t fake_ms = 1000000;
+static int64_t fake_wall_ms; /* 系统时间与单调时钟的差 */
 static int fake_clock(clockid_t id, struct timespec *t)
 {
     (void)id;
@@ -26,10 +27,32 @@ static int fake_clock(clockid_t id, struct timespec *t)
     t->tv_nsec = (long)(fake_ms % 1000) * 1000000;
     return 0;
 }
+static time_t fake_time(time_t *out)
+{
+    (void)out;
+    return (time_t)((int64_t)fake_ms + fake_wall_ms) / 1000;
+}
+static enum send_result next_result;
+static int sends;
+static struct record last_sent;
+static enum send_result fake_send(const struct config *c, const struct record *r, uint64_t now_ms, int64_t *offset, int *status)
+{
+    (void)c;
+    (void)now_ms;
+    (void)offset;
+    sends++;
+    last_sent = *r;
+    *status = next_result == SEND_OK ? 200 : 0;
+    return next_result;
+}
 int litemon_main(int argc, char **argv);
 #define main litemon_main
 #define clock_gettime fake_clock
+#define time fake_time
+#define report_send fake_send
 #include "main.c"
+#undef report_send
+#undef time
 #undef clock_gettime
 #undef main
 
@@ -250,6 +273,12 @@ static void test_network(void)
     CHECK(read_default_route(name));
     put_file("net/route", "Iface\tDestination\tGateway\neth0\t0002000A\t0\nbr0\t00000000\t0202000A\n");
     CHECK(!read_default_route(name) && !strcmp(name, "br0"));
+    /* OpenVPN 用 0.0.0.0/1 与 128.0.0.0/1 覆盖默认路由，前者的目标也是全 0。 */
+    put_file("net/route", "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
+                          "tun0\t00000000\t0100080A\t0003\t0\t0\t0\t00000080\t0\t0\t0\n"
+                          "eth0\t00000000\t0102000A\t0003\t0\t0\t0\t00000000\t0\t0\t0\n"
+                          "tun0\t00000080\t0100080A\t0003\t0\t0\t0\t00000080\t0\t0\t0\n");
+    CHECK(!read_default_route(name) && !strcmp(name, "eth0"));
 
     a.at_ms = 0, a.net_ok = 1, a.rx = 1000, a.tx = 1000, strcpy(a.ifname, "eth0");
     b = a, b.at_ms = 60000, b.rx = 1000 + 618000, b.tx = 1000 + 72000;
@@ -259,6 +288,9 @@ static void test_network(void)
     compute_rates(&a, &b, &r);
     CHECK(r.rx == 164800);
     a.rx = 4294967000u, b.rx = 500; /* 32 位回绕：丢弃该方向，不产生峰值 */
+    compute_rates(&a, &b, &r);
+    CHECK(r.rx == UNKNOWN && r.tx == 19200);
+    b.rx = a.rx + 60000ull * 1000 * 1000 * 1000; /* 驱动重置造成的荒谬增量，超过网关接受的上限 */
     compute_rates(&a, &b, &r);
     CHECK(r.rx == UNKNOWN && r.tx == 19200);
     strcpy(b.ifname, "eth1"); /* 网卡更名 */
@@ -357,6 +389,7 @@ static void test_config(void)
     CHECK(!parse(&c, BASE "allow_public=yes\ngateway=203.0.113.10\n") && c.gateway_len && !c.gateway_host[0]);
     CHECK(!gateway_resolve(&c) && ((struct sockaddr_in *)&c.gateway)->sin_port == htons(8460));
     CHECK(!parse(&c, BASE "allow_public=yes\ngateway=x.example.com\ngateway=10.0.0.1\n") && !c.gateway_host[0]);
+    CHECK(!parse(&c, "\xef\xbb\xbf" BASE) && !strcmp(c.device_id, "old-01")); /* 记事本保存的文件 */
     for (i = 0; i < sizeof bad / sizeof *bad; i++) {
         checks++;
         if (!parse(&c, bad[i])) {
@@ -550,6 +583,161 @@ static void test_records(void)
     }
 }
 
+static void test_extra(void)
+{
+    struct extra x;
+    struct record r = {.run = "0011223344556677"};
+    char out[384], path[64];
+    int i;
+
+    proc_root = sys_root = dir;
+    memset(&x, 0, sizeof x);
+    read_extra(&x); /* 前面的测试留下了 stat 与 meminfo，其余文件都不存在 */
+    CHECK(x.load[0] == UNKNOWN && x.load[2] == UNKNOWN && x.swap == UNKNOWN && x.tcp == UNKNOWN && x.udp == UNKNOWN && x.temp == UNKNOWN);
+    CHECK(x.procs == UNKNOWN); /* 没有 1 号进程：系统隐藏了其他用户的进程 */
+
+    put_file("loadavg", "0.20 1.05 12.34 1/80 11206\n");
+    put_file("stat", "cpu  1 2 3 4\ncpu0 1 2 3 4\ncpu1 1 2 3 4\nintr 5\ncpufoo\n");
+    put_file("meminfo", "MemTotal: 2048 kB\nMemFree: 1 kB\nSwapCached: 9 kB\nSwapTotal: 1000 kB\nSwapFree: 750 kB\n");
+    put_file("net/sockstat", "sockets: used 200\nTCP: inuse 5 orphan 0 tw 9 alloc 7 mem 1\nUDP: inuse 3 mem 1\nUDPLITE: inuse 8\n");
+    put_file("1/stat", "");
+    put_file("27/stat", "");
+    put_file("4096/stat", "");
+    put_file("7up/stat", "");
+    read_extra(&x);
+    SAME(x.load[0], 20);
+    SAME(x.load[1], 105);
+    SAME(x.load[2], 1234);
+    SAME(x.cores, 2);
+    SAME(x.mem_total, 2097152);
+    SAME(x.swap, 2500);
+    SAME(x.tcp, 5);
+    SAME(x.udp, 3);
+    SAME(x.procs, 3);
+    put_file("net/sockstat6", "TCP6: inuse 2\nUDP6: inuse 1\nUDPLITE6: inuse 0\n");
+    put_file("meminfo", "MemTotal: 2048 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n"); /* 没有启用交换分区不等于使用率为 0 */
+    put_file("loadavg", "0.20 garbage\n");
+    read_extra(&x);
+    SAME(x.tcp, 7);
+    SAME(x.udp, 4);
+    SAME(x.swap, UNKNOWN);
+    SAME(x.load[0], 20);
+    SAME(x.load[1], UNKNOWN);
+    for (i = 1000; i < 1300; i++) { /* 目录项超过一次读取的大小 */
+        snprintf(path, sizeof path, "%d/x", i);
+        put_file(path, "");
+    }
+    read_extra(&x);
+    SAME(x.procs, 303);
+
+    /* 没有温控区时用处理器的硬件监控，旧内核的文件在 device 目录下；不采用主板芯片的假读数。 */
+    put_file("class/hwmon/hwmon0/name", "nct6775\n");
+    put_file("class/hwmon/hwmon0/temp1_input", "127500\n");
+    put_file("class/hwmon/hwmon1/device/name", "coretemp\n");
+    put_file("class/hwmon/hwmon1/device/temp2_input", "61000\n");
+    put_file("class/hwmon/hwmon1/device/temp3_input", "58500\n");
+    read_extra(&x);
+    SAME(x.temp, 610);
+    put_file("class/thermal/thermal_zone0/temp", "-274000\n");
+    put_file("class/thermal/thermal_zone1/temp", "0\n");
+    put_file("class/thermal/thermal_zone3/temp", "45678\n");
+    put_file("class/thermal/thermal_zone4/temp", "40000\n");
+    put_file("class/thermal/thermal_zone5/temp", "255000\n");
+    read_extra(&x);
+    SAME(x.temp, 456);
+
+    r.x = x;
+    r.x.disk_total = 8796093022208;
+    CHECK(extra_encode(&r, out, sizeof out) == (int)strlen(out));
+    CHECK(!strcmp(out, "run=0011223344556677 load1=0.20 temp=45.6 procs=303 tcp=7 udp=4 cores=2 mem=2097152 disk=8796093022208"));
+    memset(&r.x, 0, sizeof r.x); /* 还没有读到的总量不写成 0 */
+    r.x.load[0] = r.x.load[1] = r.x.load[2] = r.x.swap = r.x.temp = r.x.procs = r.x.tcp = r.x.udp = UNKNOWN;
+    CHECK(extra_encode(&r, out, sizeof out) > 0 && !strcmp(out, "run=0011223344556677"));
+    CHECK(extra_encode(&r, out, 10) == -1);
+}
+
+/* 推进到下一次唤醒，执行一步，返回经过的秒数。 */
+static int64_t advance(struct loop *l, struct config *c)
+{
+    uint64_t from = fake_ms, when = loop_wake(l);
+
+    fake_ms = when > fake_ms ? when : fake_ms;
+    loop_step(l, c);
+    return (int64_t)(fake_ms - from) / 1000;
+}
+
+static void test_loop(void)
+{
+    struct config c, slow;
+    struct loop l, other;
+    int i, before;
+    uint32_t gap = 0;
+
+    proc_root = sys_root = dir;
+    healthy();
+    CHECK(!parse(&c, BASE) && !parse(&slow, BASE "interval=3600\n"));
+    put_file("class/net/eth0/carrier", "1\n");
+    loop_start(&l, &c);
+    loop_start(&other, &c);
+    CHECK(strlen(l.r.run) == 16 && strcmp(l.r.run, other.r.run)); /* 每次运行都不同 */
+    next_result = SEND_OK;
+    sends = 0;
+    CHECK(advance(&l, &c) <= 30 && sends == 1);
+    CHECK(advance(&l, &c) == 60 && sends == 2 && last_sent.at_ms == fake_ms);
+
+    /* 断网：退避逐步增加到 5 分钟，期间照常采样。 */
+    next_result = SEND_FAILED;
+    for (i = 0; i < 60; i++) {
+        advance(&l, &c);
+        gap = l.backoff > gap ? l.backoff : gap;
+        CHECK(l.due - fake_ms <= MAX_BACKOFF_MS && fake_ms - l.r.at_ms <= 60000);
+    }
+    CHECK(gap == MAX_BACKOFF_MS);
+    /* 网线重新接上：下一次采样时立即上报，不等退避结束。 */
+    put_file("class/net/eth0/carrier", "0\n");
+    while (l.carrier)
+        advance(&l, &c);
+    put_file("class/net/eth0/carrier", "1\n");
+    next_result = SEND_OK;
+    before = sends;
+    for (i = 0; i < 3 && sends == before; i++)
+        CHECK(advance(&l, &c) <= 60);
+    CHECK(sends == before + 1 && l.backoff == 0);
+
+    /* 系统时间后退或小幅校时不影响节奏。 */
+    fake_wall_ms -= 86400000;
+    CHECK(advance(&l, &c) == 60 && l.backoff == 0);
+    fake_wall_ms += 5000;
+    before = sends;
+    loop_step(&l, &c);
+    CHECK(sends == before);
+
+    /* 休眠：单调时钟停止，系统时间前进。唤醒后立即重新采样上报，正在退避也不再等待。 */
+    next_result = SEND_FAILED;
+    advance(&l, &c);
+    CHECK(l.backoff);
+    fake_ms += 2000;
+    fake_wall_ms += 90000;
+    next_result = SEND_OK;
+    before = sends;
+    CHECK(resumed(&l));
+    loop_step(&l, &c);
+    CHECK(sends == before + 1 && last_sent.at_ms == fake_ms && !l.backoff && !resumed(&l));
+    CHECK(advance(&l, &c) == 60);
+
+    /* 间隔一小时且断网：重试时重新采样，记录不会旧到被网关拒绝。 */
+    loop_start(&l, &slow);
+    next_result = SEND_FAILED;
+    for (i = 0; i < 40; i++) {
+        before = sends;
+        advance(&l, &slow);
+        CHECK(sends == before || fake_ms - last_sent.at_ms <= STALE_MS);
+    }
+    next_result = SEND_OK;
+
+    CHECK(strstr(describe(SEND_REJECTED, 412), "另一份") && strstr(describe(SEND_FAILED, 429), "限制") && strstr(describe(SEND_FAILED, 503), "不可用"));
+}
+
 static void test_dns(void)
 {
     static const char text[] = "# nameserver 1.1.1.1\nsearch lan\n nameserver\t10.0.0.53 # 主\nnameserver bad\nnameservers 9.9.9.9\nnameserver fd00::53\r\n";
@@ -673,7 +861,7 @@ static void test_probe_header(void)
 {
     struct config c = {.interval = 60, .gateway_port = 8460};
     struct record r = {.at_ms = 1000, .uptime = UNKNOWN, .cpu = UNKNOWN, .mem = UNKNOWN, .rx = UNKNOWN, .tx = UNKNOWN};
-    char req[1408], nonce[17], when[24], probe[128], sig[80], text[900];
+    char req[1920], nonce[17], when[24], probe[384], sig[80], text[900];
     const char *body;
     int n;
 
@@ -693,6 +881,11 @@ static void test_probe_header(void)
     header_value(req, "X-Litemon-Probe-Signature: ", sig, sizeof sig);
     snprintf(text, sizeof text, "litemon-probe-v1\ndev-01\n%s\n%s", nonce, probe);
     expect_mac(&c, text, sig);
+    header_value(req, "X-Litemon-Extra: ", probe, sizeof probe);
+    CHECK(!strncmp(probe, "run=", 4) && !strstr(body, "load") && !strstr(body, "run"));
+    header_value(req, "X-Litemon-Extra-Signature: ", sig, sizeof sig);
+    snprintf(text, sizeof text, "litemon-extra-v1\ndev-01\n%s\n%s", nonce, probe);
+    expect_mac(&c, text, sig);
 
     fake_release = "";
     report_request(&c, &r, 1000, 0, nonce, req, sizeof req);
@@ -708,8 +901,10 @@ static void test_probe_header(void)
     r.cpu = r.mem = r.disk_pct = 10000;
     r.disk_due = 1;
     r.disk_seq = 4294967295u;
+    memset(r.run, 'f', 16);
+    r.x = (struct extra){{10000099, 10000099, 10000099}, 10000, INT32_MAX, INT32_MAX, INT32_MAX, INT32_MAX, 1499, INT64_MAX, INT64_MAX};
     n = report_request(&c, &r, 1000, 0, nonce, req, sizeof req);
-    CHECK(n > 0 && n < 1280);
+    CHECK(n > 0 && n < 1800);
     header_value(req, "X-Litemon-Probe: ", probe, sizeof probe);
     CHECK(!strcmp(probe, VERSION " dev 4.1.0-very-long-vendor-kernel-su armv5tejl"));
     CHECK(report_request(&c, &r, 1000, 0, nonce, req, 600) == -1);
@@ -768,6 +963,8 @@ int main(void)
     test_disk();
     test_config();
     test_records();
+    test_extra();
+    test_loop();
     test_dns();
     test_report();
     test_probe_header();
