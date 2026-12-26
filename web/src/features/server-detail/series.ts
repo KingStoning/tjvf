@@ -115,9 +115,9 @@ export function lastSample(curve: Curve): Sample | null {
 }
 
 const MINUTE = 60_000;
-const STEPS = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880].map(
-	(minutes) => minutes * MINUTE,
-);
+const STEPS = [
+	5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080, 14400,
+].map((minutes) => minutes * MINUTE);
 
 /** 对齐到本地整点的时间刻度。 */
 export function timeTicks([from, to]: TimeSpan, limit = 4): number[] {

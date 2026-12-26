@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/KingStoning/tjvf/adapter/internal/assist"
 	"github.com/KingStoning/tjvf/adapter/internal/audit"
+	"github.com/KingStoning/tjvf/adapter/internal/history"
 	"github.com/KingStoning/tjvf/adapter/internal/httpx"
 	"github.com/KingStoning/tjvf/adapter/internal/node"
 	"github.com/KingStoning/tjvf/adapter/internal/onboard"
@@ -198,7 +200,9 @@ var mcpTools = []mcpTool{
 		description: "一台设备的历史指标，返回最小、平均、最大、最新值与抽样点。没有采样的时段不会补值。",
 		schema: schema([]string{"deviceId"}, obj{
 			"deviceId": text("设备编号"),
-			"range":    enum("时间范围，默认 24h", "1h", "24h", "7d"),
+			"range":    enum("时间范围，默认 24h。30d 为每小时平均值", "1h", "24h", "7d", "30d"),
+			"metrics": obj{"type": "array", "description": "要查看的指标。省略时返回 CPU、内存、磁盘与流量，负载、交换分区、进程与连接个数、温度须点名",
+				"items": obj{"type": "string", "enum": history.Names}},
 		}), run: (*Server).toolHistory,
 	},
 	{
@@ -260,8 +264,9 @@ var mcpTools = []mcpTool{
 	},
 	{
 		name: "get_device_status", title: "查看单台设备", scope: assist.ScopeRead,
-		description: "一台设备的最新读数、采集程序的类型、版本与平台、终端状态和升级条件。upgrade.reasons 说明不能升级的原因。",
-		schema:      schema([]string{"deviceId"}, obj{"deviceId": text("设备编号")}), run: (*Server).toolDeviceStatus,
+		description: "一台设备的最新读数、采集程序的类型、版本与平台、终端状态和升级条件。upgrade.reasons 说明不能升级的原因。" +
+			"另含负载、交换分区、进程与连接个数、温度、核数、内存与数据盘总量，以及本月流量（字节），null 表示没有数据。",
+		schema: schema([]string{"deviceId"}, obj{"deviceId": text("设备编号")}), run: (*Server).toolDeviceStatus,
 	},
 	{
 		name: "check_upgrade_readiness", title: "检查升级条件", scope: assist.ScopeRead + "|" + assist.ScopeUpgrade,
@@ -402,6 +407,8 @@ type nodeView struct {
 	ProbeVersion *string `json:"probeVersion"`
 	IP           *string `json:"ip"`
 	Country      string  `json:"country"`
+
+	node.Extra
 }
 
 type nodePage struct {
@@ -450,6 +457,14 @@ func (n nodeView) summary() obj {
 	return out
 }
 
+// details 补充只在查看单台设备时给出的字段。
+func (n nodeView) details(out obj) {
+	raw, _ := json.Marshal(n.Extra)
+	var fields obj
+	_ = json.Unmarshal(raw, &fields)
+	maps.Copy(out, fields)
+}
+
 func (s *Server) toolOverview(r *http.Request, _ caller, args json.RawMessage) (obj, error) {
 	if err := decodeArgs(args, &struct{}{}); err != nil {
 		return nil, err
@@ -495,8 +510,9 @@ func (s *Server) toolDevices(r *http.Request, _ caller, args json.RawMessage) (o
 
 func (s *Server) toolHistory(r *http.Request, _ caller, args json.RawMessage) (obj, error) {
 	var in struct {
-		DeviceID string `json:"deviceId"`
-		Range    string `json:"range"`
+		DeviceID string   `json:"deviceId"`
+		Range    string   `json:"range"`
+		Metrics  []string `json:"metrics"`
 	}
 	if err := decodeArgs(args, &in); err != nil {
 		return nil, err
@@ -514,7 +530,7 @@ func (s *Server) toolHistory(r *http.Request, _ caller, args json.RawMessage) (o
 			Points [][2]*float64 `json:"points"`
 		} `json:"series"`
 	}
-	if err := s.adapterGet(r, "/api/v1/nodes/"+in.DeviceID+"/history?range="+url.QueryEscape(in.Range), &page); err != nil {
+	if err := s.adapterGet(r, "/api/v1/nodes/"+in.DeviceID+"/history?range="+url.QueryEscape(in.Range)+"&metrics="+url.QueryEscape(strings.Join(in.Metrics, ",")), &page); err != nil {
 		return nil, err
 	}
 	series := []obj{}

@@ -189,6 +189,27 @@ zabbix_export:
           tags:
             - tag: metric
               value: disk_state
+        - uuid: 40a64ead309b4f1d901045d38a28c546
+          name: 数据盘总量
+          type: DEPENDENT
+          key: lm.disk.total
+          delay: '0'
+          history: 7d
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.[?(@.fsname=="{$DISK.MOUNT}")].bytes.total.first()'
+              error_handler: DISCARD_VALUE
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: vfs.fs.get
+          tags:
+            - tag: metric
+              value: disk_total
         - uuid: 576d1592ca744df6ab79cbfccd15c075
           name: 最近上报（每小时留痕）
           type: DEPENDENT
@@ -230,6 +251,44 @@ zabbix_export:
           tags:
             - tag: metric
               value: srcip
+        - uuid: f6c9c6cdcd4a4689ac5bb2262b258ff3
+          name: 交换分区使用率
+          type: CALCULATED
+          key: lm.swap.pct
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          units: '%'
+          params: '100*(1-avg(//system.swap.size[,free],{$CPU.WINDOW})/avg(//system.swap.size[,total],{$CPU.WINDOW}))'
+          description: '没有交换分区时总量为 0，按没有数据处理。'
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: metric
+              value: swap_pct
+        - uuid: d56122b3cbc744deae17c8167b2adeb5
+          name: CPU 温度
+          type: CALCULATED
+          key: lm.temp
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          units: °C
+          params: 'max(max_foreach(//sensor[*,temp,max],{$CPU.WINDOW}))'
+          description: '以上传感器中最高的读数。云主机通常没有传感器，按没有数据处理。'
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: metric
+              value: temp
         - uuid: 26170c6bc6b24511bcca3b9948270e0f
           name: 下行速率
           type: ZABBIX_ACTIVE
@@ -266,6 +325,161 @@ zabbix_export:
           tags:
             - tag: metric
               value: net_tx
+        - uuid: f364937496a34789affcfab7de5eb148
+          name: TCP 连接个数
+          type: ZABBIX_ACTIVE
+          key: 'net.tcp.socket.count[,,,,established]'
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: 90d
+          description: '已建立的连接，不含监听与等待关闭的。只有个数，不含地址与端口。'
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: metric
+              value: tcp_conns
+        - uuid: 58de6c1f0bbb412fbef2b9570924b6bb
+          name: UDP 套接字个数
+          type: ZABBIX_ACTIVE
+          key: net.udp.socket.count
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: 90d
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: metric
+              value: udp_conns
+        - uuid: 3e2ece908951456392df351194a1d06d
+          name: 进程个数
+          type: ZABBIX_ACTIVE
+          key: proc.num
+          delay: '{$INTERVAL}'
+          history: 7d
+          trends: 90d
+          description: '只有总数，不含进程名称与命令行。'
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: metric
+              value: procs
+        - uuid: cb63dade8d40428399c7e6145237ad37
+          name: CPU 温度（原始，Intel）
+          type: ZABBIX_ACTIVE
+          key: 'sensor[coretemp-isa-0000,temp,max]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          units: °C
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+        - uuid: d6c97ef9f6514d3b96aaf20b895d8ab9
+          name: CPU 温度（原始，AMD）
+          type: ZABBIX_ACTIVE
+          key: 'sensor[k10temp-pci-00c3,temp,max]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          units: °C
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+        - uuid: 8b5843d1cf334432ac09cfd5ba74f280
+          name: CPU 温度（原始，ARM）
+          type: ZABBIX_ACTIVE
+          key: 'sensor[thermal_zone0,temp,max]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          value_type: FLOAT
+          trends: '0'
+          units: °C
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+        - uuid: e027b4546fcc47aeab4b3e06aeb39de5
+          name: 15 分钟负载
+          type: ZABBIX_ACTIVE
+          key: 'system.cpu.load[all,avg15]'
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: metric
+              value: load15
+        - uuid: 9d19cbacd4cf4744ac6a62cc415aa1d7
+          name: 1 分钟负载
+          type: ZABBIX_ACTIVE
+          key: 'system.cpu.load[all,avg1]'
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: metric
+              value: load1
+        - uuid: c328e972634945b8921e0493a58d220c
+          name: 5 分钟负载
+          type: ZABBIX_ACTIVE
+          key: 'system.cpu.load[all,avg5]'
+          delay: '{$INTERVAL}'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: metric
+              value: load5
+        - uuid: a3a70e79ab464d5ba50008bfe9cc7c76
+          name: CPU 核数
+          type: ZABBIX_ACTIVE
+          key: system.cpu.num
+          delay: 1h
+          history: 7d
+          trends: '0'
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: cpu_cores
         - uuid: 8ceea74c8cd84638902e7f5f52370180
           name: 'CPU 空闲（原始）'
           type: ZABBIX_ACTIVE
@@ -314,6 +528,32 @@ zabbix_export:
           tags:
             - tag: metric
               value: probe_os
+        - uuid: 024305c8ffbb4333810bafe16dc350e9
+          name: 交换分区空闲（原始）
+          type: ZABBIX_ACTIVE
+          key: 'system.swap.size[,free]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+        - uuid: 2e3126c711064d1a8353cd16b618f760
+          name: 交换分区总量（原始）
+          type: ZABBIX_ACTIVE
+          key: 'system.swap.size[,total]'
+          delay: '{$INTERVAL}'
+          history: 1h
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
         - uuid: 11031c85c55a4dd2a481dc1015b9b594
           name: 运行时间
           type: ZABBIX_ACTIVE
@@ -364,6 +604,25 @@ zabbix_export:
           tags:
             - tag: metric
               value: mem_pct
+        - uuid: 36fc7057f9be4dc7aa06e31b806c4109
+          name: 内存总量
+          type: ZABBIX_ACTIVE
+          key: 'vm.memory.size[total]'
+          delay: 1h
+          history: 7d
+          trends: '0'
+          units: B
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: DISCARD_VALUE
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: metric
+              value: mem_total
       tags:
         - tag: interval
           value: '60'

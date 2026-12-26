@@ -1,8 +1,11 @@
 // 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import "@/i18n";
+
+// 页面按需加载，机器繁忙时首次加载可能超过默认的一秒。
+configure({ asyncUtilTimeout: 4000 });
 
 class Observer {
 	observe() {}

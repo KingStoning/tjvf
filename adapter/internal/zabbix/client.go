@@ -14,7 +14,7 @@ import (
 )
 
 // ReadOnlyMethods 是服务账号允许调用的全部方法，与 Zabbix 角色白名单一致。
-var ReadOnlyMethods = []string{"host.get", "item.get", "history.get", "problem.get"}
+var ReadOnlyMethods = []string{"host.get", "item.get", "history.get", "trend.get", "problem.get"}
 
 const maxResponseBytes = 64 << 20
 

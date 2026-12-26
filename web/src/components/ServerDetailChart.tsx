@@ -1,10 +1,10 @@
 // 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import LocalErrorBoundary from "@/components/LocalErrorBoundary";
 import AnimatedCircularProgressBar from "@/components/ui/animated-circular-progress-bar";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { ChartCard, ValueLegend } from "@/features/server-detail/ChartCard";
+import { ExtraCharts } from "@/features/server-detail/ExtraCharts";
 import {
 	type ChartLine,
 	HistoryChart,
@@ -15,15 +15,17 @@ import {
 	SamplingCard,
 } from "@/features/server-detail/SamplingCard";
 import { niceCeil, toCurves } from "@/features/server-detail/series";
+import { TrafficCard } from "@/features/server-detail/TrafficCard";
 import { useDiskReading } from "@/features/servers/node-readings";
 import { useHistory } from "@/hooks/use-monitoring";
 import { errorText } from "@/lib/error-text";
 import { formatBitRate, formatBytes, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { HistoryMetric, HistoryRange, NodeDetail } from "@/types/api";
+import type { HistoryRange, NodeDetail } from "@/types/api";
 
 /** 上行与下行取原调色板中色觉障碍者也能区分的一对颜色。 */
-const COLORS: Record<HistoryMetric, string> = {
+type BaseMetric = "cpuPct" | "memPct" | "diskPct" | "rxBps" | "txBps";
+const COLORS: Record<BaseMetric, string> = {
 	cpuPct: "hsl(var(--chart-1))",
 	memPct: "hsl(var(--chart-8))",
 	diskPct: "hsl(var(--chart-5))",
@@ -31,7 +33,7 @@ const COLORS: Record<HistoryMetric, string> = {
 	rxBps: "hsl(var(--chart-10))",
 };
 
-const CAPABILITY: Record<string, HistoryMetric[]> = {
+const CAPABILITY: Record<string, BaseMetric[]> = {
 	cpu: ["cpuPct"],
 	mem: ["memPct"],
 	disk: ["diskPct"],
@@ -55,7 +57,7 @@ export default function ServerDetailChart({ node }: { node: NodeDetail }) {
 	const data = useMemo(() => toCurves(history.data), [history.data]);
 	const disk = useDiskReading(node);
 
-	const line = (metric: HistoryMetric, label: string): ChartLine[] => {
+	const line = (metric: BaseMetric, label: string): ChartLine[] => {
 		const curve = data?.curves[metric];
 		return curve ? [{ curve, label, color: COLORS[metric] }] : [];
 	};
@@ -117,6 +119,11 @@ export default function ServerDetailChart({ node }: { node: NodeDetail }) {
 	return (
 		<section className="flex flex-col">
 			<PeriodSelector range={range} onRangeChange={setRange} />
+			{range === "30d" && (
+				<p className="-mt-1 mb-2 text-center text-xs text-muted-foreground">
+					{t("hostInfo.hourly")}
+				</p>
+			)}
 			{history.isError && (
 				<div
 					role="alert"
@@ -193,14 +200,14 @@ export default function ServerDetailChart({ node }: { node: NodeDetail }) {
 									node.stale && "opacity-50",
 								)}
 							>
-								<RateLegend
+								<ValueLegend
 									label={t("metric.up")}
-									value={node.txBps}
+									value={formatBitRate(node.txBps)}
 									color={COLORS.txBps}
 								/>
-								<RateLegend
+								<ValueLegend
 									label={t("metric.down")}
-									value={node.rxBps}
+									value={formatBitRate(node.rxBps)}
 									color={COLORS.rxBps}
 								/>
 							</section>
@@ -222,55 +229,17 @@ export default function ServerDetailChart({ node }: { node: NodeDetail }) {
 							/>
 						</ChartCard>
 					)}
-					{data && <SamplingCard metrics={sampled} now={data.span[1]} />}
+					{data && (
+						<SamplingCard
+							metrics={sampled}
+							now={data.span[1]}
+							hourly={range === "30d"}
+						/>
+					)}
 				</section>
 			)}
+			<ExtraCharts node={node} range={range} />
+			{metrics.includes("txBps") && <TrafficCard nodeId={node.id} />}
 		</section>
-	);
-}
-
-function ChartCard({
-	title,
-	resetKey,
-	className,
-	children,
-}: {
-	title: string;
-	resetKey: string;
-	className?: string;
-	children: ReactNode;
-}) {
-	return (
-		<LocalErrorBoundary title={title} resetKey={resetKey} className={className}>
-			<Card className={className}>
-				<CardContent className="px-6 py-3">
-					<section className="flex flex-col gap-1">{children}</section>
-				</CardContent>
-			</Card>
-		</LocalErrorBoundary>
-	);
-}
-
-function RateLegend({
-	label,
-	value,
-	color,
-}: {
-	label: string;
-	value: number | null;
-	color: string;
-}) {
-	return (
-		<div className="flex w-20 flex-col">
-			<p className="text-xs text-muted-foreground">{label}</p>
-			<div className="flex items-center gap-1">
-				<span
-					aria-hidden="true"
-					className="relative inline-flex size-1.5 rounded-full"
-					style={{ backgroundColor: color }}
-				/>
-				<p className="text-xs font-medium">{formatBitRate(value)}</p>
-			</div>
-		</div>
 	);
 }

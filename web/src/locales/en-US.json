@@ -167,7 +167,8 @@
 		"ranges": {
 			"1h": "1 hour",
 			"24h": "24 hours",
-			"7d": "7 days"
+			"7d": "7 days",
+			"30d": "30 days"
 		},
 		"noData": "No data in this period",
 		"gap": "No data",
@@ -783,6 +784,34 @@
 		"device_revoked": "Device revoked",
 		"partial": "Some values were not collected and are left empty",
 		"no_data": "Only reachability is monitored"
+	},
+	"hostInfo": {
+		"title": "System",
+		"moreCharts": "More charts",
+		"cores": "CPU cores",
+		"coreCount_one": "{{count}} core",
+		"coreCount_other": "{{count}} cores",
+		"memTotal": "Memory size",
+		"diskTotal": "Data disk size",
+		"load": "Load",
+		"load1": "1 min",
+		"load5": "5 min",
+		"load15": "15 min",
+		"swap": "Swap",
+		"processes": "Processes",
+		"connections": "Connections",
+		"temp": "Temperature",
+		"monthTraffic": "This month",
+		"hourly": "The 30-day charts show hourly averages. Short peaks are not visible.",
+		"traffic": "Traffic",
+		"trafficHint": "Daily up and down, last 30 days",
+		"trafficNote": "Days follow {{zone}}. Computed from hourly average rates. Time offline is not counted, so totals can differ slightly from your provider's.",
+		"trafficTable": "Daily table",
+		"moreSampling": "Sampling, more metrics",
+		"monthUp": "Month up",
+		"monthDown": "Month down",
+		"date": "Date",
+		"toggleTraffic": "Show this month's traffic"
 	},
 	"map": {
 		"title": "Device map",

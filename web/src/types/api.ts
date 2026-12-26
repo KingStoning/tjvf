@@ -53,6 +53,21 @@ export interface Node {
 	ip?: string | null;
 	ipManual?: boolean;
 	country?: string;
+	/** 系统信息与补充指标。旧版服务没有这些字段；为 null 表示采集程序没有提供。 */
+	load1?: number | null;
+	load5?: number | null;
+	load15?: number | null;
+	swapPct?: number | null;
+	processCount?: number | null;
+	tcpConns?: number | null;
+	udpConns?: number | null;
+	tempC?: number | null;
+	cpuCores?: number | null;
+	memTotalBytes?: number | null;
+	diskTotalBytes?: number | null;
+	/** 本月流量，定期统计。为 null 表示尚未统计或没有数据。 */
+	monthRxBytes?: number | null;
+	monthTxBytes?: number | null;
 }
 
 export interface NodeDetail extends Node {
@@ -67,9 +82,22 @@ export interface NodePage {
 	sourceHealth: SourceHealth;
 }
 
-export const HISTORY_RANGES = ["1h", "24h", "7d"] as const;
+export const HISTORY_RANGES = ["1h", "24h", "7d", "30d"] as const;
 export type HistoryRange = (typeof HISTORY_RANGES)[number];
-export type HistoryMetric = "cpuPct" | "memPct" | "diskPct" | "rxBps" | "txBps";
+export type HistoryMetric =
+	| "cpuPct"
+	| "memPct"
+	| "diskPct"
+	| "rxBps"
+	| "txBps"
+	| "load1"
+	| "load5"
+	| "load15"
+	| "swapPct"
+	| "processCount"
+	| "tcpConns"
+	| "udpConns"
+	| "tempC";
 /** [Unix 毫秒, 数值]。null 表示曲线在此断开。 */
 export type HistoryPoint = [number, number | null];
 
@@ -88,6 +116,21 @@ export interface History {
 	to: string;
 	asOf: string;
 	series: HistorySeries[];
+}
+
+/** 流量统计。date 与 from 按 timeZone 的日期划分，字节数为 null 表示没有数据。 */
+export interface TrafficDay {
+	date: string;
+	rxBytes: number | null;
+	txBytes: number | null;
+}
+
+export interface Traffic {
+	id: string;
+	timeZone: string;
+	asOf: string;
+	month: { from: string; rxBytes: number | null; txBytes: number | null };
+	days: TrafficDay[];
 }
 
 export interface Alert {

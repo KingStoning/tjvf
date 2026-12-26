@@ -29,7 +29,7 @@ func TestAllowlistBlocksWriteMethodsBeforeSending(t *testing.T) {
 	var seen []string
 	s := server(t, 200, `{}`, &seen)
 	c := New(s.URL, time.Second, ReadOnlyMethods...)
-	for _, m := range []string{"host.update", "script.execute", "user.get", "trend.get"} {
+	for _, m := range []string{"host.update", "script.execute", "user.get", "event.get"} {
 		if err := c.Do(context.Background(), "t", m, nil, nil); !errors.Is(err, ErrMethodDenied) {
 			t.Errorf("%s: got %v, want ErrMethodDenied", m, err)
 		}

@@ -7,6 +7,9 @@ export const GROUPS = [
 ];
 
 const ALL = ["cpu", "mem", "disk", "net", "uptime"];
+/** 官方 Agent 提供的补充指标，旧采集器没有。 */
+const EXTRA = ["load", "swap", "procs", "conns", "temp"];
+const GIB = 1024 ** 3;
 const NO_READINGS = {
 	cpuPct: null,
 	memPct: null,
@@ -16,6 +19,17 @@ const NO_READINGS = {
 	rxBps: null,
 	txBps: null,
 	uptimeSec: null,
+	load1: null,
+	load5: null,
+	load15: null,
+	swapPct: null,
+	processCount: null,
+	tcpConns: null,
+	udpConns: null,
+	tempC: null,
+	cpuCores: null,
+	memTotalBytes: null,
+	diskTotalBytes: null,
 };
 export const LONG_NAME =
 	"华东一区第三车间二号产线东侧立柱配电箱旁边的数据采集终端（备用）";
@@ -66,7 +80,7 @@ export function makeDevice(index, now) {
 		txBps: ((index * 104_729) % 90_000) * 61 + 256,
 		uptimeSec: (index + 1) * 98_765,
 		groups: [group],
-		capabilities: ALL,
+		capabilities: group.name === "VPS" ? [...ALL, ...EXTRA] : ALL,
 		maintenance: false,
 		stale: false,
 		probe: group.name === "VPS" ? "agent" : "collector",
@@ -79,11 +93,31 @@ export function makeDevice(index, now) {
 		ipManual: index % 7 === 0,
 		// 测试/演示用：把设备铺到多个国家，少数内网设备没有国家。
 		country: index % 11 === 5 ? undefined : COUNTRIES[index % COUNTRIES.length],
+		...(group.name === "VPS"
+			? {
+					load1: 0.42,
+					load5: 0.36,
+					load15: 0.31,
+					swapPct: 3.5,
+					processCount: 143,
+					tcpConns: 1286,
+					udpConns: 12,
+					tempC: 52.4,
+					cpuCores: 4,
+					memTotalBytes: 8 * GIB,
+					diskTotalBytes: 80 * GIB,
+				}
+			: {}),
+		monthRxBytes: (index + 3) * 7.3 * GIB,
+		monthTxBytes: (index + 2) * 2.9 * GIB,
 		...special,
 		asOf: age === null ? null : iso(now - age * 1000),
 	};
 	if (device.state === "offline" || device.state === "pending") {
 		Object.assign(device, NO_READINGS);
+	}
+	if (!device.capabilities.includes("net")) {
+		Object.assign(device, { monthRxBytes: null, monthTxBytes: null });
 	}
 	return device;
 }
@@ -166,11 +200,71 @@ export const SCENARIOS = {
 	}),
 };
 
-const RANGE_MS = { "1h": 3_600_000, "24h": 86_400_000, "7d": 604_800_000 };
-const UNITS = { rxBps: "bit/s", txBps: "bit/s" };
+const RANGE_MS = {
+	"1h": 3_600_000,
+	"24h": 86_400_000,
+	"7d": 604_800_000,
+	"30d": 2_592_000_000,
+};
+const UNITS = {
+	rxBps: "bit/s",
+	txBps: "bit/s",
+	load1: "",
+	load5: "",
+	load15: "",
+	processCount: "",
+	tcpConns: "",
+	udpConns: "",
+	tempC: "°C",
+};
+const NEEDS = {
+	cpuPct: "cpu",
+	memPct: "mem",
+	diskPct: "disk",
+	load1: "load",
+	load5: "load",
+	load15: "load",
+	swapPct: "swap",
+	processCount: "procs",
+	tcpConns: "conns",
+	udpConns: "conns",
+	tempC: "temp",
+};
+
+/** 最近 30 天的流量。前几天尚未接入，没有数据。 */
+function makeTraffic(device, at) {
+	const net = device.capabilities.includes("net") && device.asOf !== null;
+	const days = Array.from({ length: 30 }, (_, index) => ({
+		date: iso(at - (29 - index) * 86_400_000).slice(0, 10),
+		rxBytes:
+			net && index > 3
+				? Math.round((3 + Math.sin(index / 2) * 2 + (index % 7)) * GIB)
+				: null,
+		txBytes:
+			net && index > 3
+				? Math.round((1 + Math.cos(index / 3) * 0.6 + (index % 5) / 4) * GIB)
+				: null,
+	}));
+	return {
+		id: device.id,
+		timeZone: "Asia/Shanghai",
+		asOf: iso(at),
+		month: {
+			from: `${iso(at).slice(0, 7)}-01`,
+			rxBytes: net ? device.monthRxBytes : null,
+			txBytes: net ? device.monthTxBytes : null,
+		},
+		days,
+	};
+}
 
 function makeSeries(device, metric, from, to) {
-	const intervalSec = metric === "diskPct" ? 300 : device.intervalSec;
+	const intervalSec =
+		to - from > RANGE_MS["7d"]
+			? 3600
+			: metric === "diskPct"
+				? 300
+				: device.intervalSec;
 	const step = Math.max(intervalSec * 1000, (to - from) / 480);
 	const base = device[metric] ?? 40;
 	// 时间范围的 55% 至 65% 没有采样。
@@ -192,7 +286,9 @@ function makeSeries(device, metric, from, to) {
 			Math.round(time / 1000) * 1000,
 			metric.endsWith("Bps")
 				? Math.round(value)
-				: Math.round(Math.min(100, value) * 100) / 100,
+				: Math.round(
+						(UNITS[metric] === "" ? value : Math.min(100, value)) * 100,
+					) / 100,
 		]);
 	}
 	return {
@@ -485,15 +581,14 @@ export function createMockApi({
 		const [, , id, history] = path.split("/");
 		const device = state.devices.find((item) => item.id === id);
 		if (!device) return error(404, "not_found", "资源不存在");
+		if (history === "traffic") return ok(makeTraffic(device, state.at));
 		if (history !== "history") {
 			return ok({ ...device, verified: true, sourceHealth: state.health });
 		}
 		const range = searchParams.get("range");
 		const from = state.at - RANGE_MS[range];
 		const has = (metric) =>
-			device.capabilities.includes(
-				{ cpuPct: "cpu", memPct: "mem", diskPct: "disk" }[metric] ?? "net",
-			);
+			device.capabilities.includes(NEEDS[metric] ?? "net");
 		return ok({
 			id,
 			range,

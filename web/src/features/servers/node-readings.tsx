@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import ServerUsageBar from "@/components/ServerUsageBar";
-import { formatBitRate, formatPercent } from "@/lib/format";
+import { formatBitRate, formatBytes, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Node } from "@/types/api";
 import { STATE_META } from "./node-state";
@@ -98,24 +98,35 @@ export function UsageReadings({ node }: { node: Node }) {
 	);
 }
 
+/** 上行与下行的实时速率。traffic 为真时在同样的位置显示本月流量。 */
 export function RateReadings({
 	node,
+	traffic,
 	className,
 }: {
 	node: Node;
+	traffic: boolean;
 	className?: string;
 }) {
 	const { t } = useTranslation();
 	return (
 		<>
 			<Reading
-				label={t("metric.up")}
-				value={formatBitRate(node.txBps)}
+				label={t(traffic ? "hostInfo.monthUp" : "metric.up")}
+				value={
+					traffic
+						? formatBytes(node.monthTxBytes ?? null)
+						: formatBitRate(node.txBps)
+				}
 				className={className}
 			/>
 			<Reading
-				label={t("metric.down")}
-				value={formatBitRate(node.rxBps)}
+				label={t(traffic ? "hostInfo.monthDown" : "metric.down")}
+				value={
+					traffic
+						? formatBytes(node.monthRxBytes ?? null)
+						: formatBitRate(node.rxBps)
+				}
 				className={className}
 			/>
 		</>

@@ -1,12 +1,12 @@
 // 修改自 nezha-dash v2.7.1（Apache-2.0），改动说明见 MODIFICATIONS.md。
 import { ArrowLeftCircleIcon } from "@heroicons/react/24/solid";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import { useProbeText } from "@/features/operations/parts";
 import { TerminalEntry } from "@/features/operations/TerminalEntry";
+import { Info } from "@/features/server-detail/Info";
+import { SystemInfo } from "@/features/server-detail/SystemInfo";
 import { useDiskReading } from "@/features/servers/node-readings";
 import {
 	hasReadings,
@@ -17,19 +17,6 @@ import { countryFlag, countryName } from "@/lib/country";
 import { formatBytes, formatDuration, formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { NodeDetail } from "@/types/api";
-
-function Info({ label, children }: { label: string; children: ReactNode }) {
-	return (
-		<Card className="rounded-[10px] bg-transparent border-none shadow-none ring-0">
-			<CardContent className="px-1.5 py-1">
-				<section className="flex flex-col items-start gap-0.5">
-					<p className="text-xs text-muted-foreground">{label}</p>
-					<div className="text-xs">{children}</div>
-				</section>
-			</CardContent>
-		</Card>
-	);
-}
 
 /** 从站内进入时回到原页面并恢复筛选与滚动位置，否则回首页。 */
 export function useBack() {
@@ -146,6 +133,7 @@ export default function ServerDetailOverview({ node }: { node: NodeDetail }) {
 					</Info>
 				)}
 			</section>
+			<SystemInfo node={node} />
 			<section className="mt-1 flex flex-wrap gap-2">
 				<Info label={t("node.lastReport")}>
 					{node.asOf === null

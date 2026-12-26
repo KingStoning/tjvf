@@ -112,6 +112,7 @@ type Node struct {
 	IP             *string    `json:"ip"`           // 显示地址，为空表示未知
 	IPManual       bool       `json:"ipManual,omitempty"`
 	Country        string     `json:"country,omitempty"` // ISO 3166-1 alpha-2，离线库解析，为空表示未知/内网
+	Extra
 }
 
 // Upstream 描述计算状态时采集链路的健康情况。
@@ -240,6 +241,7 @@ func (h *Host) View(now time.Time, up Upstream) Node {
 	n.RxBps = integer(ok(NetRx))
 	n.TxBps = integer(ok(NetTx))
 	n.UptimeSec = integer(ok(Uptime))
+	n.Extra = extra(ok)
 	n.DiskPct = percent(ok(DiskPct))
 	n.DiskAvailBytes = integer(ok(DiskAvail))
 	if it, valid := ok(DiskMount); valid {
@@ -258,7 +260,7 @@ func (h *Host) View(now time.Time, up Upstream) Node {
 
 func (h *Host) maxAge(m Metric, it Item) time.Duration {
 	switch m {
-	case MemEstimated, DiskStateM, DiskMount:
+	case MemEstimated, DiskStateM, DiskMount, CPUCores, MemTotal, DiskTotal:
 		return slowRefresh
 	}
 	return 3 * h.MetricPeriod(it)
@@ -285,7 +287,7 @@ func (h *Host) capabilities() []string {
 			caps = append(caps, c.name)
 		}
 	}
-	return caps
+	return append(caps, h.extraCapabilities()...)
 }
 
 func diskStateName(v string) string {

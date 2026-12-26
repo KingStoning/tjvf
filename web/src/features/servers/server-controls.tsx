@@ -3,6 +3,7 @@ import {
 	ArrowDownIcon,
 	ArrowsUpDownIcon,
 	ArrowUpIcon,
+	ChartBarIcon,
 	FunnelIcon,
 	GlobeAltIcon,
 	MagnifyingGlassIcon,
@@ -68,6 +69,8 @@ export function ServerControls({
 		toggleInline,
 		map,
 		toggleMap,
+		traffic,
+		toggleTraffic,
 	} = preferences;
 	const [searching, setSearching] = useState(query !== "");
 
@@ -159,6 +162,16 @@ export function ServerControls({
 					>
 						<MapIcon className="size-[13px]" />
 					</RoundButton>
+					{(overview.hasTraffic || traffic) && (
+						<RoundButton
+							active={traffic}
+							label={t("hostInfo.toggleTraffic")}
+							aria-pressed={traffic}
+							onClick={toggleTraffic}
+						>
+							<ChartBarIcon className="size-[13px]" />
+						</RoundButton>
+					)}
 					{overview.countries.length > 0 && (
 						<OptionMenu
 							align="start"

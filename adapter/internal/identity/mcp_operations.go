@@ -111,6 +111,7 @@ func (s *Server) toolDeviceStatus(r *http.Request, _ caller, args json.RawMessag
 		return nil, err
 	}
 	out := n.summary()
+	n.details(out)
 	ctx, cancel := context.WithTimeout(r.Context(), extraTimeout)
 	defer cancel()
 	var page struct {

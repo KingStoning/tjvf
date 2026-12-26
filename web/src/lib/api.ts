@@ -16,6 +16,7 @@ import type {
 	Session,
 	Site,
 	SourceHealth,
+	Traffic,
 } from "@/types/api";
 import type {
 	BastionAsset,
@@ -117,6 +118,9 @@ export const fetchHistory = (
 		`/nodes/${id(nodeId)}/history?range=${range}&metrics=${metrics.join(",")}`,
 		signal,
 	);
+
+export const fetchTraffic = (nodeId: string, signal?: AbortSignal) =>
+	get<Traffic>(`/nodes/${id(nodeId)}/traffic`, signal);
 
 export const fetchAlerts = (signal?: AbortSignal) =>
 	get<AlertPage>("/alerts", signal);

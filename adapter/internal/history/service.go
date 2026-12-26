@@ -24,13 +24,15 @@ type Range struct {
 	Name     string
 	Duration time.Duration
 	cacheFor time.Duration
+	hourly   bool // 超出原始历史的保留期，使用监控中心每小时汇总的平均值
 }
 
 // Ranges 是允许查询的全部时间范围。
 var Ranges = []Range{
-	{"1h", time.Hour, 10 * time.Second},
-	{"24h", 24 * time.Hour, time.Minute},
-	{"7d", 7 * 24 * time.Hour, 5 * time.Minute},
+	{"1h", time.Hour, 10 * time.Second, false},
+	{"24h", 24 * time.Hour, time.Minute, false},
+	{"7d", 7 * 24 * time.Hour, 5 * time.Minute, false},
+	{"30d", 30 * 24 * time.Hour, 10 * time.Minute, true},
 }
 
 type metricInfo struct {
@@ -46,7 +48,21 @@ var Metrics = map[string]metricInfo{
 	"diskPct": {node.DiskPct, "%", false},
 	"rxBps":   {node.NetRx, "bit/s", true},
 	"txBps":   {node.NetTx, "bit/s", true},
+
+	"load1":        {node.Load1, "", false},
+	"load5":        {node.Load5, "", false},
+	"load15":       {node.Load15, "", false},
+	"swapPct":      {node.SwapPct, "%", false},
+	"processCount": {node.Procs, "", true},
+	"tcpConns":     {node.TCPConns, "", true},
+	"udpConns":     {node.UDPConns, "", true},
+	"tempC":        {node.Temp, "°C", false},
 }
+
+// Names 是全部指标，也是返回曲线的顺序。前 defaultMetrics 项在没有指定指标时返回，其余须点名，已有的调用方不受影响。
+var Names = []string{"cpuPct", "memPct", "diskPct", "rxBps", "txBps", "load1", "load5", "load15", "swapPct", "processCount", "tcpConns", "udpConns", "tempC"}
+
+const defaultMetrics = 5
 
 // ErrBadRequest 表示指标或时间范围不在白名单内。
 var ErrBadRequest = errors.New("unsupported metric or range")
@@ -126,7 +142,7 @@ func NewService(api API, token func() (string, error), concurrency int) *Service
 	return &Service{api: api, token: token, now: time.Now, slots: make(chan struct{}, concurrency), cache: map[string]entry{}}
 }
 
-// ParseQuery 校验时间范围与指标。metrics 为空时返回设备具备的全部指标。
+// ParseQuery 校验时间范围与指标。metrics 为空时返回设备具备的基本指标：CPU、内存、磁盘与流量。
 func ParseQuery(h *node.Host, rangeName, metrics string) (Range, []string, error) {
 	var r Range
 	for _, candidate := range Ranges {
@@ -137,10 +153,9 @@ func ParseQuery(h *node.Host, rangeName, metrics string) (Range, []string, error
 	if r.Name == "" {
 		return r, nil, ErrBadRequest
 	}
-	order := []string{"cpuPct", "memPct", "diskPct", "rxBps", "txBps"}
 	requested := map[string]bool{}
 	if metrics == "" {
-		for _, m := range order {
+		for _, m := range Names[:defaultMetrics] {
 			requested[m] = true
 		}
 	} else {
@@ -152,7 +167,7 @@ func ParseQuery(h *node.Host, rangeName, metrics string) (Range, []string, error
 		}
 	}
 	var names []string
-	for _, m := range order {
+	for _, m := range Names {
 		if _, ok := h.Items[Metrics[m].metric]; ok && requested[m] {
 			names = append(names, m)
 		}
@@ -213,6 +228,13 @@ func (s *Service) fetch(ctx context.Context, h *node.Host, r Range, names []stri
 	if err != nil {
 		return nil, err
 	}
+	points := map[string][]Point{}
+	historyFrom := from
+	if r.hourly {
+		if historyFrom, err = s.trends(ctx, token, h, names, from, now, points); err != nil {
+			return nil, err
+		}
+	}
 	// history.get 一次只能查一种值类型：浮点为 0，无符号整数为 3。
 	byType := map[int][]string{}
 	for _, name := range names {
@@ -230,13 +252,16 @@ func (s *Service) fetch(ctx context.Context, h *node.Host, r Range, names []stri
 		results = append(results, rows)
 		calls = append(calls, zabbix.Call{Method: "history.get", Out: rows, Params: map[string]any{
 			"output": []string{"itemid", "clock", "value"}, "history": valueType, "itemids": ids,
-			"time_from": from.Unix(), "time_till": now.Unix(), "sortfield": "clock", "sortorder": "ASC",
+			"time_from": historyFrom.Unix(), "time_till": now.Unix(), "sortfield": "clock", "sortorder": "ASC",
 		}})
 	}
 	if err := s.api.Batch(ctx, token, calls...); err != nil {
 		return nil, err
 	}
-	points := map[string][]Point{}
+	samples := points
+	if r.hourly {
+		samples = map[string][]Point{}
+	}
 	for _, rows := range results {
 		for _, x := range *rows {
 			clock, err1 := strconv.ParseInt(x.Clock, 10, 64)
@@ -244,13 +269,19 @@ func (s *Service) fetch(ctx context.Context, h *node.Host, r Range, names []stri
 			if err1 != nil || err2 != nil || math.IsNaN(value) || math.IsInf(value, 0) {
 				continue
 			}
-			points[x.ItemID] = append(points[x.ItemID], Point{T: clock * 1000, Value: value})
+			samples[x.ItemID] = append(samples[x.ItemID], Point{T: clock * 1000, Value: value})
 		}
+	}
+	if r.hourly {
+		appendHours(points, samples)
 	}
 	for _, name := range names {
 		info := Metrics[name]
 		it := h.Items[info.metric]
 		period := h.MetricPeriod(it)
+		if r.hourly {
+			period = time.Hour
+		}
 		raw := points[it.ID]
 		reduced := Downsample(raw, period*5/2, MaxPoints)
 		series := Series{Metric: name, Unit: info.unit, IntervalSec: int(period / time.Second),

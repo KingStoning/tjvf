@@ -15,7 +15,15 @@ import { NodeLink } from "./NodeLink";
 import { Card } from "./ui/card";
 import { Separator } from "./ui/separator";
 
-function ServerCardInline({ now, node }: { now: number; node: Node }) {
+function ServerCardInline({
+	now,
+	node,
+	traffic,
+}: {
+	now: number;
+	node: Node;
+	traffic: boolean;
+}) {
 	const { t } = useTranslation();
 	const reporting = hasReadings(node);
 
@@ -61,7 +69,7 @@ function ServerCardInline({ now, node }: { now: number; node: Node }) {
 							className="w-20"
 						/>
 						<UsageReadings node={node} />
-						<RateReadings node={node} className="w-16" />
+						<RateReadings node={node} traffic={traffic} className="w-16" />
 						<Reading
 							label={t("node.lastReport")}
 							value={

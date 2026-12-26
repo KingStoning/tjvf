@@ -3,9 +3,11 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"time"
+	_ "time/tzdata" // 镜像中没有时区数据
 
 	"github.com/KingStoning/tjvf/adapter/internal/api"
 	"github.com/KingStoning/tjvf/adapter/internal/authz"
@@ -15,6 +17,7 @@ import (
 	"github.com/KingStoning/tjvf/adapter/internal/httpx"
 	"github.com/KingStoning/tjvf/adapter/internal/ratelimit"
 	"github.com/KingStoning/tjvf/adapter/internal/source"
+	"github.com/KingStoning/tjvf/adapter/internal/traffic"
 	"github.com/KingStoning/tjvf/adapter/internal/zabbix"
 )
 
@@ -47,9 +50,14 @@ func run() error {
 		general   = c.Int("GENERAL_RATE_PER_MIN", 600, 10, 60000)
 		parallel  = c.Int("HISTORY_CONCURRENCY", 4, 1, 64)
 		geoPath   = c.String("GEOIP_DB", "")
+		zone      = c.String("TZ", "Asia/Shanghai") // 每日与每月流量从这个时区的零点开始
 	)
 	if err := c.Err(); err != nil {
 		return err
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return fmt.Errorf("TZ 无效: %w", err)
 	}
 	// 每次读取令牌文件，令牌轮换后无需重启。
 	token := func() (string, error) { return config.ReadSecret(tokenFile) }
@@ -62,9 +70,11 @@ func run() error {
 		file := geoip.Open(geoPath)
 		geo, background = file, append(background, file.Watch)
 	}
+	usage := traffic.New(archive, token, loc)
 	srv := &api.Server{
 		Source:        src,
 		History:       history.NewService(archive, token, parallel),
+		Traffic:       usage,
 		Auth:          authz.NewClient(identity, timeout),
 		General:       ratelimit.New(general, max(60, general/10)),
 		HistoryLimit:  ratelimit.New(perMinute, burst),
@@ -72,5 +82,5 @@ func run() error {
 		Now:           time.Now,
 		Geo:           geo,
 	}
-	return httpx.Serve(listen, srv.Handler(), background...)
+	return httpx.Serve(listen, srv.Handler(), append(background, usage.Run)...)
 }

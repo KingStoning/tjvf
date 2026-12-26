@@ -87,6 +87,12 @@ try:
     r.check("Agent 能取得自己的来源地址，且不能访问其他网址", f"\nip={source}" in told and mine().get("ip") == source and "ZBX_NOTSUPPORTED" in other, mine().get("ip"))
     ok, _ = wait(lambda: mine().get("probeVersion"), 60, 5)
     r.check("Agent 报告版本", ok and mine()["probe"] == "agent", mine().get("probeVersion"))
+    detail = lambda: ai.tool("get_device_status", deviceId=device["deviceId"])
+    cores, total = docker("exec", box, "nproc").stdout.strip(), docker("exec", box, "awk", "/^MemTotal/ { print $2 * 1024 }", "/proc/meminfo").stdout.strip()
+    ok, _ = wait(lambda: detail().get("load1") is not None and detail().get("processCount") and detail().get("cpuCores") and detail().get("memTotalBytes"), 90, 5)
+    d = detail()
+    r.check("Agent 报告负载、进程与连接个数、核数与内存总量", ok and d["tcpConns"] is not None and d["cpuCores"] == int(cores) and d["memTotalBytes"] == int(float(total)),
+            {k: d.get(k) for k in ("load1", "processCount", "tcpConns", "udpConns", "cpuCores", "memTotalBytes")})
     updated = docker("exec", box, "sh", "-c", f"CURL_CA_BUNDLE=/root/panel-ca.pem curl -fsSL {ENV['PUBLIC_URL']}/install.sh | sh -s -- --server {ENV['PUBLIC_URL']} --update", check=False)
     r.check("更新已安装的 Agent 时配置不变", updated.returncode == 0 and docker("exec", box, "cat", "/etc/zabbix/zabbix_agentd.conf").stdout == conf, updated.stderr.strip()[-120:])
     modes = docker("exec", box, "stat", "-c", "%a %U:%G", "/etc/zabbix/litemon.psk", "/etc/zabbix/zabbix_agentd.conf").stdout.split("\n")[:2]

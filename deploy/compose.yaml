@@ -173,6 +173,8 @@ services:
       DISPLAY_GROUPS: ${DISPLAY_GROUPS:-旧固件,新固件,VPS}
       # 离线国家库，用于显示国旗与世界地图；文件缺失时自动跳过，不影响其它功能。
       GEOIP_DB: ${GEOIP_DB:-/geoip/dbip-country-lite.csv.gz}
+      # 每日与每月流量从这个时区的零点开始统计。
+      TZ: ${TZ:-Asia/Shanghai}
     volumes:
       - token:/run/token:ro
       - ${GEOIP_DIR:-./geoip}:/geoip:ro
