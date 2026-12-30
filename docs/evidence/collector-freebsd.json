@@ -1,7 +1,7 @@
 {
  "kind": "freebsd",
- "time": "2026-12-25T16:26:34Z",
- "commit": "3884d792802ed7f6c8841691d3866b30264219fe",
+ "time": "2026-12-26T07:15:22Z",
+ "commit": "6f77887a06e66efb2965f3afcc301cc74f53b048",
  "environment": "qemu-system-x86_64（TCG），FreeBSD-11.4-RELEASE-amd64.qcow2，2 核、1024 MiB",
  "results": [
   {
@@ -19,18 +19,28 @@
     "userspace_bits": 64,
     "endian": "little",
     "compiler": "FreeBSD clang 10.0.0，-Werror",
-    "unit_tests": "29 项检查，0 项失败",
+    "unit_tests": "46 项检查，0 项失败",
     "metrics": [
      "cpu",
      "mem",
      "rx",
      "tx",
      "uptime",
-     "disk"
+     "disk",
+     "load1",
+     "load5",
+     "load15",
+     "swap",
+     "procs",
+     "tcp",
+     "udp",
+     "cores",
+     "mem_total",
+     "disk_total"
     ],
-    "self_test": "磁盘使用率与可用空间同 df 一致，流量累计同 netstat 一致",
-    "gateway": "经本仓库的网关上报并写入模拟的监控中心",
-    "process": "以 nobody 运行，没有监听端口，没有引用禁用符号"
+    "self_test": "磁盘、内存总量、核数、负载与连接个数同 df、sysctl、netstat 一致，逐项写明结果",
+    "gateway": "经本仓库的网关写入真实 Zabbix 7.0.33；虚拟机暂停 55 秒后恢复上报，没有误判为另一台设备",
+    "process": "以 nobody 运行，没有监听端口，没有引用禁用符号；重复启动时提示已有一份在运行并退出"
    },
    "sha256": "not-applicable",
    "result": "pass",
@@ -39,6 +49,6 @@
  ],
  "not_run": [
   "PS5 实机",
-  "用 ps5-payload-sdk 构建"
+  "温度（虚拟机没有传感器）"
  ]
 }

@@ -6,8 +6,13 @@
 #include <string.h>
 #include <unistd.h>
 
+/* 与网关接受的上限一致。计数器异常跳变时只丢弃这一项，否则整条记录都会被网关拒绝。 */
+#define MAX_RATE 400000000000ull
+
 #ifndef __FreeBSD__ /* FreeBSD 系（含 PS5）没有 /proc，读取方式见 sample_bsd.c */
 #include <sys/statvfs.h>
+#include <sys/syscall.h>
+#include <sys/utsname.h>
 
 const char *proc_root = "/proc", *sys_root = "/sys";
 
@@ -110,19 +115,18 @@ int read_cpu(uint64_t *total, uint64_t *idle)
     return 0;
 }
 
-int read_memory(int *pct, int *estimated)
+/* 读取“名称: 数值”形式的文件，seen 标明哪些名称有值。 */
+static int read_fields(const char *file, const char *const *names, int count, uint64_t *v, int *seen)
 {
-    enum { TOTAL, FREE, AVAILABLE, BUFFERS, CACHED, FIELDS };
-    static const char *const names[FIELDS] = {"MemTotal:", "MemFree:", "MemAvailable:", "Buffers:", "Cached:"};
-    uint64_t v[FIELDS], usable;
-    int seen[FIELDS] = {0}, i;
     struct lines l;
     char *s;
+    int i;
 
-    if (lines_open(&l, proc_root, "meminfo"))
+    memset(seen, 0, (size_t)count * sizeof *seen);
+    if (lines_open(&l, proc_root, file))
         return -1;
     while ((s = lines_next(&l))) {
-        for (i = 0; i < FIELDS; i++) {
+        for (i = 0; i < count; i++) {
             size_t n = strlen(names[i]);
             const char *p = s + n;
             if (!strncmp(s, names[i], n) && !number(&p, &v[i]))
@@ -130,6 +134,18 @@ int read_memory(int *pct, int *estimated)
         }
     }
     close(l.fd);
+    return 0;
+}
+
+int read_memory(int *pct, int *estimated)
+{
+    enum { TOTAL, FREE, AVAILABLE, BUFFERS, CACHED, FIELDS };
+    static const char *const names[FIELDS] = {"MemTotal:", "MemFree:", "MemAvailable:", "Buffers:", "Cached:"};
+    uint64_t v[FIELDS], usable;
+    int seen[FIELDS];
+
+    if (read_fields("meminfo", names, FIELDS, v, seen))
+        return -1;
     if (!seen[TOTAL] || !v[TOTAL])
         return -1;
     if (seen[AVAILABLE]) {
@@ -190,8 +206,15 @@ int read_default_route(char name[16])
         return -1;
     while (rc && (s = lines_next(&l))) {
         size_t n = strcspn(s, "\t ");
-        const char *dest = s + n + strspn(s + n, "\t ");
-        if (n && n < 16 && !strncmp(dest, "00000000", 8)) {
+        const char *dest = s + n + strspn(s + n, "\t "), *mask = dest;
+        int column;
+
+        /* 目标之后第六列是掩码。0.0.0.0/1 这类由 VPN 添加的路由目标也是全 0，不是默认路由。 */
+        for (column = 0; column < 6 && *mask; column++) {
+            mask += strcspn(mask, "\t ");
+            mask += strspn(mask, "\t ");
+        }
+        if (n && n < 16 && !strncmp(dest, "00000000", 8) && (!*mask || !strncmp(mask, "00000000", 8))) {
             memcpy(name, s, n);
             name[n] = 0;
             rc = 0;
@@ -316,7 +339,7 @@ void read_disk(const char *mount, struct record *r)
     uint64_t unit;
 
     r->disk_pct = UNKNOWN;
-    r->disk_avail = UNKNOWN;
+    r->disk_avail = r->x.disk_total = UNKNOWN;
     r->disk_state = mount_state(mount);
     if (r->disk_state != DISK_OK && r->disk_state != DISK_READONLY)
         return;
@@ -328,6 +351,226 @@ void read_disk(const char *mount, struct record *r)
     r->disk_pct = disk_percent(s.f_blocks, s.f_bfree, s.f_bavail);
     if (r->disk_pct != UNKNOWN && unit && s.f_bavail <= (uint64_t)INT64_MAX / unit)
         r->disk_avail = (int64_t)(s.f_bavail * unit);
+    if (r->disk_pct != UNKNOWN && unit && s.f_blocks <= (uint64_t)INT64_MAX / unit)
+        r->x.disk_total = (int64_t)(s.f_blocks * unit);
+}
+
+static void read_load(int load[3])
+{
+    struct lines l;
+    const char *p;
+    int i;
+
+    if (lines_open(&l, proc_root, "loadavg"))
+        return;
+    p = lines_next(&l);
+    for (i = 0; p && i < 3; i++) {
+        uint64_t whole;
+        if (number(&p, &whole) || whole > 100000 || p[0] != '.' || p[1] < '0' || p[1] > '9' || p[2] < '0' || p[2] > '9')
+            break;
+        load[i] = (int)whole * 100 + (p[1] - '0') * 10 + (p[2] - '0');
+        p += 3;
+    }
+    close(l.fd);
+}
+
+/* 在线的逻辑核数：stat 中 cpu0、cpu1 … 的行数。 */
+static int read_cores(void)
+{
+    struct lines l;
+    char *s;
+    int n = 0;
+
+    if (lines_open(&l, proc_root, "stat"))
+        return UNKNOWN;
+    while ((s = lines_next(&l)) && !strncmp(s, "cpu", 3))
+        n += s[3] >= '0' && s[3] <= '9';
+    close(l.fd);
+    return n ? n : UNKNOWN;
+}
+
+/* 使用中的套接字个数，含监听，不含已关闭等待超时的。没有 IPv6 时只计 IPv4。 */
+static void read_sockets(int *tcp, int *udp)
+{
+    static const char *const v4[] = {"TCP: inuse", "UDP: inuse"}, *const v6[] = {"TCP6: inuse", "UDP6: inuse"};
+    uint64_t a[2], b[2];
+    int seen[2], more[2], i, *out[2];
+
+    out[0] = tcp;
+    out[1] = udp;
+    if (read_fields("net/sockstat", v4, 2, a, seen))
+        return;
+    read_fields("net/sockstat6", v6, 2, b, more);
+    for (i = 0; i < 2; i++) {
+        uint64_t n = seen[i] ? a[i] + (more[i] ? b[i] : 0) : UINT64_MAX;
+        if (n <= INT32_MAX)
+            *out[i] = (int)n;
+    }
+}
+
+/* 进程个数：/proc 下以数字命名的目录数。只计数，不读取任何进程的内容。
+ * 看不到 1 号进程说明系统隐藏了其他用户的进程，此时个数没有意义。 */
+static int read_procs(void)
+{
+    /* 与内核 linux_dirent64 的布局一致。 */
+    enum { RECLEN = 16, NAME = 19 };
+    char buf[2048];
+    int fd = open(proc_root, O_RDONLY | O_DIRECTORY | O_CLOEXEC), n = 0, init = 0;
+
+    if (fd < 0)
+        return UNKNOWN;
+    for (;;) {
+        long got = syscall(SYS_getdents64, fd, buf, sizeof buf), at;
+        unsigned short len;
+
+        if (got < 0) {
+            n = 0;
+            break;
+        }
+        if (!got)
+            break;
+        for (at = 0; at + NAME < got; at += len) {
+            const char *name = buf + at + NAME;
+            memcpy(&len, buf + at + RECLEN, sizeof len);
+            if (len <= NAME)
+                break;
+            if (*name >= '1' && *name <= '9' && strspn(name, "0123456789") == strlen(name)) {
+                n++;
+                init |= !strcmp(name, "1");
+            }
+        }
+    }
+    close(fd);
+    return n && init ? n : UNKNOWN;
+}
+
+/* 读取毫摄氏度，换算为 0.1 度。未接传感器时常见 0、负数或极大值，都不可信。 */
+static int read_millidegrees(const char *path)
+{
+    struct lines l;
+    const char *p;
+    uint64_t v = 0;
+
+    if (lines_open(&l, sys_root, path))
+        return UNKNOWN;
+    p = lines_next(&l);
+    if (!p || number(&p, &v))
+        v = 0;
+    close(l.fd);
+    return v >= 1000 && v < 150000 ? (int)(v / 100) : UNKNOWN;
+}
+
+/* 主板芯片的传感器常有没接线的通道，读数是假的，只采用处理器相关的。 */
+static int is_cpu_sensor(const char *path)
+{
+    static const char *const known[] = {"core", "cpu", "soc", "k8temp", "k10temp", "zenpower", "therm"};
+    struct lines l;
+    const char *name;
+    size_t i;
+    int rc = 0;
+
+    if (lines_open(&l, sys_root, path))
+        return 0;
+    name = lines_next(&l);
+    for (i = 0; name && i < sizeof known / sizeof *known; i++)
+        rc |= strstr(name, known[i]) != NULL;
+    close(l.fd);
+    return rc;
+}
+
+/* 最高的一处温度。优先用内核的温控区，没有时再看硬件监控。旧内核的硬件监控文件在 device 目录下。 */
+static int read_temp(void)
+{
+    static const char *const dirs[] = {"", "device/"};
+    char path[64];
+    int best = UNKNOWN, i, j;
+    size_t d;
+
+    for (i = 0; i < 32; i++) {
+        int t;
+        snprintf(path, sizeof path, "class/thermal/thermal_zone%d/temp", i);
+        t = read_millidegrees(path);
+        best = t > best ? t : best;
+    }
+    for (i = 0; best == UNKNOWN && i < 16; i++) {
+        for (d = 0; d < sizeof dirs / sizeof *dirs; d++) {
+            snprintf(path, sizeof path, "class/hwmon/hwmon%d/%sname", i, dirs[d]);
+            if (!is_cpu_sensor(path))
+                continue;
+            for (j = 1; j <= 16; j++) {
+                int t;
+                snprintf(path, sizeof path, "class/hwmon/hwmon%d/%stemp%d_input", i, dirs[d], j);
+                t = read_millidegrees(path);
+                best = t > best ? t : best;
+            }
+        }
+    }
+    return best;
+}
+
+void read_extra(struct extra *x)
+{
+    enum { TOTAL, SWAP, SWAP_FREE, FIELDS };
+    static const char *const names[FIELDS] = {"MemTotal:", "SwapTotal:", "SwapFree:"};
+    uint64_t v[FIELDS];
+    int seen[FIELDS];
+
+    x->load[0] = x->load[1] = x->load[2] = x->swap = x->tcp = x->udp = UNKNOWN;
+    x->mem_total = UNKNOWN;
+    read_load(x->load);
+    if (!read_fields("meminfo", names, FIELDS, v, seen)) {
+        if (seen[TOTAL] && v[TOTAL] && v[TOTAL] <= INT64_MAX / 1024)
+            x->mem_total = (int64_t)(v[TOTAL] * 1024);
+        if (seen[SWAP] && seen[SWAP_FREE] && v[SWAP] && v[SWAP_FREE] <= v[SWAP] && v[SWAP] <= UINT64_MAX / 20000)
+            x->swap = (int)(((v[SWAP] - v[SWAP_FREE]) * 10000 + v[SWAP] / 2) / v[SWAP]);
+    }
+    read_sockets(&x->tcp, &x->udp);
+    x->procs = read_procs();
+    x->cores = read_cores();
+    x->temp = read_temp();
+}
+
+void read_system(char release[65], char machine[65])
+{
+    struct utsname u = {.release = "", .machine = ""};
+
+    uname(&u);
+    snprintf(release, 65, "%s", u.release);
+    snprintf(machine, 65, "%s", u.machine);
+}
+
+void list_disks(void)
+{
+    struct lines l;
+    char *s;
+
+    if (lines_open(&l, proc_root, "mounts"))
+        return;
+    while ((s = lines_next(&l))) {
+        char *point = strchr(s, ' '), *end = point ? strchr(point + 1, ' ') : NULL;
+        if (*s != '/' || !end) /* 只列出来自设备的分区 */
+            continue;
+        *end = 0;
+        fprintf(stderr, "          可选分区 %s\n", point + 1);
+    }
+    close(l.fd);
+}
+
+void list_interfaces(void)
+{
+    struct lines l;
+    char *s;
+
+    if (lines_open(&l, proc_root, "net/dev"))
+        return;
+    while ((s = lines_next(&l))) {
+        size_t n;
+        s += strspn(s, " ");
+        n = strcspn(s, ":");
+        if (s[n] && n < 16 && !memchr(s, '|', n) && strncmp(s, "lo:", 3))
+            fprintf(stderr, "          可选网卡 %.*s\n", (int)n, s);
+    }
+    close(l.fd);
 }
 #endif
 
@@ -348,7 +591,7 @@ static int64_t rate(uint64_t before, uint64_t after, uint64_t ms)
 {
     uint64_t bytes = after - before;
 
-    if (after < before || bytes > UINT64_MAX / 8000)
+    if (after < before || bytes > UINT64_MAX / 8000 || bytes * 8000 / ms > MAX_RATE)
         return UNKNOWN;
     return (int64_t)((bytes * 8000 + ms / 2) / ms);
 }

@@ -8,8 +8,9 @@ zabbix_export:
       template: 'LiteMon Legacy Collector'
       name: '轻量监控 旧机采集器'
       description: |
-        旧固件采集器经授权网关写入的 trapper 项。每分钟 9 项，数据盘每 5 分钟一次。
-        版本与平台由 1.2.0 起的采集器提供，更早的采集器没有这一项。
+        旧固件采集器经授权网关写入的 trapper 项。每分钟 17 项，数据盘每 5 分钟一次。
+        版本与平台由 1.2.0 起的采集器提供；负载、交换分区、进程与连接个数、温度、核数与总量由 1.3.0 起的采集器提供。
+        更早的采集器没有这些项，设备读不到的项不写入。
         模板版本：1.1.0
       groups:
         - name: 轻量监控
@@ -256,6 +257,154 @@ zabbix_export:
           tags:
             - tag: metric
               value: uptime
+        - uuid: 387978fe07204315b7b2f0fb0b4d6d29
+          name: 'CPU 逻辑核数'
+          type: TRAP
+          key: lm.cpu.cores
+          delay: '0'
+          history: 7d
+          trends: '0'
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: interval
+              value: '3600'
+            - tag: metric
+              value: cpu_cores
+        - uuid: b8b08a39ef75430297a40889041fc4b5
+          name: 数据盘总量
+          type: TRAP
+          key: lm.disk.total
+          delay: '0'
+          history: 7d
+          trends: '0'
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          units: B
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: interval
+              value: '3600'
+            - tag: metric
+              value: disk_total
+        - uuid: 0529e7ab0b3740ecb91e76f18415c7b7
+          name: '1 分钟负载'
+          type: TRAP
+          key: lm.load1
+          delay: '0'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          tags:
+            - tag: metric
+              value: load1
+        - uuid: 3293ff9e05384a1f822bad65d4811791
+          name: '15 分钟负载'
+          type: TRAP
+          key: lm.load15
+          delay: '0'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          tags:
+            - tag: metric
+              value: load15
+        - uuid: fdc55f3d41f24d288886c0de9fb5dbfb
+          name: '5 分钟负载'
+          type: TRAP
+          key: lm.load5
+          delay: '0'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          tags:
+            - tag: metric
+              value: load5
+        - uuid: bfb6b5db312e44f4baf7ef06e6f8a67d
+          name: 内存总量
+          type: TRAP
+          key: lm.mem.total
+          delay: '0'
+          history: 7d
+          trends: '0'
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          units: B
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: interval
+              value: '3600'
+            - tag: metric
+              value: mem_total
+        - uuid: 4f1ccc079f634626904f5355d38e32c3
+          name: 进程个数
+          type: TRAP
+          key: lm.procs
+          delay: '0'
+          history: 7d
+          trends: 90d
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          tags:
+            - tag: metric
+              value: procs
+        - uuid: 83d2ec9fd8cb4dfea861abf93e7e9860
+          name: 交换分区使用率
+          type: TRAP
+          key: lm.swap.pct
+          delay: '0'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          units: '%'
+          tags:
+            - tag: metric
+              value: swap_pct
+        - uuid: 68d422f6a97948d5965694587137e9b2
+          name: TCP 连接个数
+          type: TRAP
+          key: lm.tcp
+          delay: '0'
+          history: 7d
+          trends: 90d
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          tags:
+            - tag: metric
+              value: tcp_conns
+        - uuid: 3a3607677a764876a456465adf13383b
+          name: 温度
+          type: TRAP
+          key: lm.temp
+          delay: '0'
+          history: 7d
+          value_type: FLOAT
+          trends: 90d
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          units: '°C'
+          tags:
+            - tag: metric
+              value: temp
+        - uuid: d6cff7b366ec42ce8eccbab93ce3f38f
+          name: UDP 连接个数
+          type: TRAP
+          key: lm.udp
+          delay: '0'
+          history: 7d
+          trends: 90d
+          allowed_hosts: '{$GATEWAY.ADDR}'
+          tags:
+            - tag: metric
+              value: udp_conns
       tags:
         - tag: interval
           value: '60'

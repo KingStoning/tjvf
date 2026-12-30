@@ -96,6 +96,7 @@ type sent struct {
 	at                    time.Time
 	sig                   string
 	probe, probeSig       string
+	extra, extraSig       string
 }
 
 func (e *env) post(m sent) (int, http.Header) {
@@ -132,6 +133,13 @@ func (e *env) post(m sent) (int, http.Header) {
 		}
 		r.Header.Set("X-Litemon-Probe", m.probe)
 		r.Header.Set("X-Litemon-Probe-Signature", m.probeSig)
+	}
+	if m.extra != "" {
+		if m.extraSig == "" {
+			m.extraSig = sign(m.key, "litemon-extra-v1", m.id, m.nonce, m.extra)
+		}
+		r.Header.Set("X-Litemon-Extra", m.extra)
+		r.Header.Set("X-Litemon-Extra-Signature", m.extraSig)
 	}
 	w := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(w, r)

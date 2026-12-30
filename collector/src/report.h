@@ -18,6 +18,12 @@ enum send_result {
 /* 编码为 JSON，返回长度，空间不足返回 -1。 */
 int report_encode(const struct config *c, const struct record *r, uint64_t now_ms, char *out, size_t size);
 
+/* 编码附加指标，只写已知的项，返回长度，空间不足返回 -1。 */
+int extra_encode(const struct record *r, char *out, size_t size);
+
+/* 随机的十六进制文字，out 至少 2 * len + 1 字节，len 不超过 32。 */
+void random_hex(char *out, size_t len);
+
 /* 生成一次上报的完整请求，返回长度，空间不足返回 -1。nonce 至少 17 字节。 */
 int report_request(const struct config *c, const struct record *r, uint64_t now_ms, int64_t offset, char *nonce, char *out, size_t size);
 

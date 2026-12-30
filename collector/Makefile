@@ -7,7 +7,7 @@
 #   make ps5        构建 PS5 程序，需要另行安装 ps5-payload-sdk（见 docs/collector.md）
 #   make bsd-check  交叉编译 FreeBSD 版本，只确认 PS5 所用的采样代码可以编译，需要 zig
 
-VERSION ?= 1.2.0
+VERSION ?= 1.3.0
 SRC := src/config.c src/dns.c src/main.c src/report.c src/sample.c src/sha256.c
 HDR := $(wildcard src/*.h)
 B := build

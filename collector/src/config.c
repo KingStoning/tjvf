@@ -218,6 +218,8 @@ int config_parse(struct config *c, char *text, char *err, size_t errlen)
     c->interval = 60;
     c->disk_interval = 300;
     c->uid = 65534;
+    if (!strncmp(next, "\xef\xbb\xbf", 3))
+        next += 3; /* Windows 记事本保存时会在开头加上标记 */
     while (next) {
         char *s = next, *eq;
         const char *why;

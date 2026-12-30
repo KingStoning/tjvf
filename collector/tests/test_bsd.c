@@ -5,6 +5,8 @@
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/sysctl.h>
+#include <sys/user.h>
+#include <vm/vm_param.h>
 
 #include <errno.h>
 #include <ifaddrs.h>
@@ -21,7 +23,7 @@ static struct entry {
     const char *name;
     const void *data;
     size_t len;
-} table[8];
+} table[16];
 
 static int fake_sysctl(const char *name, void *out, size_t *len, const void *in, size_t in_len)
 {
@@ -39,6 +41,41 @@ static int fake_sysctl(const char *name, void *out, size_t *len, const void *in,
             *len = table[i].len;
             return 0;
         }
+    errno = ENOENT;
+    return -1;
+}
+
+/* 交换设备逐个查询：名称末尾的数字是序号。 */
+static struct xswdev swaps[2];
+static int swap_count = -1;
+static int fake_nametomib(const char *name, int *mib, size_t *depth)
+{
+    if (swap_count < 0 || strcmp(name, "vm.swap_info")) {
+        errno = ENOENT;
+        return -1;
+    }
+    mib[0] = CTL_VM;
+    mib[1] = 99;
+    *depth = 2;
+    return 0;
+}
+
+static struct kinfo_proc procs[4];
+static size_t procs_len;
+static int fake_mib(const int *mib, u_int depth, void *out, size_t *len, const void *in, size_t in_len)
+{
+    (void)in;
+    (void)in_len;
+    if (depth == 3 && mib[0] == CTL_VM && mib[2] < swap_count) {
+        memcpy(out, &swaps[mib[2]], sizeof swaps[0]);
+        *len = sizeof swaps[0];
+        return 0;
+    }
+    if (depth == 3 && mib[0] == CTL_KERN && mib[1] == KERN_PROC && procs_len) {
+        memcpy(out, procs, procs_len);
+        *len = procs_len;
+        return 0;
+    }
     errno = ENOENT;
     return -1;
 }
@@ -74,6 +111,8 @@ static int fake_statfs(const char *path, struct statfs *out)
 }
 
 #define sysctlbyname fake_sysctl
+#define sysctlnametomib fake_nametomib
+#define sysctl(mib, depth, out, len, in, in_len) fake_mib(mib, depth, out, len, in, in_len)
 #define getifaddrs fake_links
 #define freeifaddrs fake_free
 #define getfsstat fake_fsstat
@@ -181,7 +220,7 @@ static void test_disk(void)
     disks[2] = disk("/data", 1000, 500, 400, 0); /* 后挂载的覆盖先挂载的 */
     disk_count = 3;
     read_disk("/data", &r); /* 目录没有访问权限时使用列表中的数值 */
-    CHECK(r.disk_state == DISK_OK && r.disk_pct == 5556 && r.disk_avail == 400 * 4096);
+    CHECK(r.disk_state == DISK_OK && r.disk_pct == 5556 && r.disk_avail == 400 * 4096 && r.x.disk_total == 1000 * 4096);
     read_disk("/", &r);
     CHECK(r.disk_state == DISK_READONLY && r.disk_pct == 10000 && r.disk_avail == 0);
     read_disk("/dat", &r);
@@ -197,13 +236,93 @@ static void test_disk(void)
     CHECK(r.disk_state == DISK_ERROR && r.disk_pct == UNKNOWN && mount_state("/data") == DISK_ERROR);
 }
 
+static void process(int i, int pid, const char *name, long started)
+{
+    memset(&procs[i], 0, sizeof procs[i]);
+    procs[i].ki_structsize = sizeof procs[i];
+    procs[i].ki_pid = pid;
+    procs[i].ki_stat = SSLEEP;
+    procs[i].ki_start.tv_sec = started;
+    snprintf(procs[i].ki_comm, sizeof procs[i].ki_comm, "%s", name);
+    procs_len = (size_t)(i + 1) * sizeof procs[0];
+}
+
+static void test_extra(void)
+{
+    struct loadavg load = {.ldavg = {410, 2048, 20480}, .fscale = 2048};
+    int cores = 8, tcp = 12, warm = 3181, hot = 3431, broken = 0;
+    unsigned long bytes = 17179869184;
+    struct xinpgen head = {.xig_len = sizeof head, .xig_count = 5};
+    struct extra x;
+
+    ONLY({NULL, NULL, 0}); /* 系统什么都不提供 */
+    read_extra(&x);
+    CHECK(x.load[0] == UNKNOWN && x.swap == UNKNOWN && x.tcp == UNKNOWN && x.udp == UNKNOWN && x.procs == UNKNOWN);
+    CHECK(x.cores == UNKNOWN && x.temp == UNKNOWN && x.mem_total == UNKNOWN);
+
+    ONLY({"vm.loadavg", &load, sizeof load}, {"hw.ncpu", &cores, 4}, {"net.inet.tcp.pcbcount", &tcp, 4}, {"net.inet.udp.pcblist", &head, sizeof head},
+         {"hw.physmem", &bytes, sizeof bytes}, {"dev.cpu.0.temperature", &warm, 4}, {"dev.cpu.1.temperature", &hot, 4},
+         {"hw.acpi.thermal.tz0.temperature", &broken, 4});
+    swap_count = 0; /* 没有启用交换分区 */
+    process(0, 0, "kernel", 0);
+    process(1, 1, "init", 1);
+    process(2, 50, "sh", 5);
+    read_extra(&x);
+    CHECK(x.load[0] == 20 && x.load[1] == 100 && x.load[2] == 1000 && x.cores == 8 && x.tcp == 12 && x.udp == 5);
+    CHECK(x.mem_total == 17179869184 && x.temp == 700 && x.swap == UNKNOWN && x.procs == 2);
+    swaps[0] = swaps[1] = (struct xswdev){.xsw_version = XSWDEV_VERSION, .xsw_nblks = 1000, .xsw_used = 250};
+    swaps[1].xsw_used = 750;
+    swap_count = 2;
+    read_extra(&x);
+    CHECK(x.swap == 5000);
+    swaps[1].xsw_version = 9; /* 另一种布局 */
+    head.xig_len = 1;
+    load.fscale = 0;
+    procs[1].ki_pid = 2; /* 看不到 1 号进程 */
+    read_extra(&x);
+    CHECK(x.swap == UNKNOWN && x.udp == UNKNOWN && x.load[0] == UNKNOWN && x.procs == UNKNOWN);
+    procs[1].ki_pid = 1;
+    procs[2].ki_structsize = 8;
+    read_extra(&x);
+    CHECK(x.procs == UNKNOWN);
+}
+
+static void test_running(void)
+{
+    int self = getpid();
+
+    process(0, 1, "init", 1);
+    process(1, self, NAME, 100);
+    CHECK(find_running() == 0);
+    process(2, 77, "litemon-other", 1);
+    CHECK(find_running() == 0);
+    process(2, 77, NAME, 50); /* 先启动的一份 */
+    CHECK(find_running() == 77);
+    process(2, 77, NAME, 150); /* 后启动的由它自己退出 */
+    CHECK(find_running() == 0);
+    process(2, 1, NAME, 100); /* 同时启动时，进程号较小的留下 */
+    CHECK(find_running() == 1);
+    process(2, 77, NAME, 50);
+    procs[2].ki_stat = SZOMB;
+    CHECK(find_running() == 0);
+    process(2, 77, "payload.elf", 50); /* 只有线程名称 */
+    snprintf(procs[2].ki_tdname, sizeof procs[2].ki_tdname, "%s", NAME);
+    CHECK(find_running() == 77);
+    process(1, self, "payload.elf", 100); /* 本进程的名称没有设置成功，无法判断 */
+    CHECK(find_running() == -1);
+    procs_len = 0;
+    CHECK(find_running() == -1);
+}
+
 static void test_identity(void)
 {
-    char boot[33] = "x";
+    char boot[33] = "x", release[65], machine[65];
     int64_t up = -1;
 
     CHECK(read_boot_id(boot) && !*boot);
     CHECK(!read_uptime(&up) && up > 0);
+    read_system(release, machine);
+    CHECK(*release && *machine);
 }
 
 int main(void)
@@ -212,6 +331,8 @@ int main(void)
     test_memory();
     test_interface();
     test_disk();
+    test_extra();
+    test_running();
     test_identity();
     printf("%d 项检查，%d 项失败\n", checks, failures);
     return failures != 0;

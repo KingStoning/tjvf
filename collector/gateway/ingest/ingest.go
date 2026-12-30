@@ -30,6 +30,7 @@ const (
 	registerEvery  = 150 * time.Second // Zabbix 对同名设备的重复注册有 120 秒冷却
 	retryEvery     = 5 * time.Second
 	uptimeSlack    = 30 * time.Second
+	noteEvery      = time.Hour // 同一问题反复出现时的最短记录间隔
 	metadata       = "litemon-collector"
 	maxNonces      = 64
 	statusClone    = http.StatusPreconditionFailed
@@ -74,7 +75,10 @@ type state struct {
 	failed     int  // 上次写入时监控中心拒绝的条数
 	unknown    bool // 监控中心尚不认识或已停用该设备
 	registerAt time.Time
+	run        string               // 当前代表这台设备的采集程序的运行标识，旧采集器为空
+	former     map[string]time.Time // 已被接替的运行标识
 	lastError  string
+	notedAt    time.Time
 }
 
 // New 创建网关。id 是网关自身在 Zabbix 中的主机名。
@@ -140,7 +144,7 @@ func (g *Gateway) report(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	status := g.accept(dev, r.RemoteAddr, when, nonce, body, probe(dev.Key, id, nonce, r.Header))
+	status := g.accept(dev, r.RemoteAddr, when, nonce, body, probe(dev.Key, id, nonce, r.Header), readExtra(dev.Key, id, nonce, r.Header))
 	if status == http.StatusOK {
 		g.accepted.Add(1)
 	} else {
@@ -159,7 +163,7 @@ func probe(key []byte, id, nonce string, h http.Header) string {
 	return v
 }
 
-func (g *Gateway) accept(dev *registry.Device, remote, when, nonce string, body []byte, probe string) int {
+func (g *Gateway) accept(dev *registry.Device, remote, when, nonce string, body []byte, probe string, ext extra) int {
 	addr, err := netip.ParseAddrPort(remote)
 	if !dev.Enabled || err != nil || !dev.Allows(addr.Addr()) {
 		g.note(dev.ID, "设备已停用或来源网段未授权")
@@ -196,16 +200,22 @@ func (g *Gateway) accept(dev *registry.Device, remote, when, nonce string, body 
 		return http.StatusTooManyRequests
 	}
 	st.nonces[nonce] = now
-	if !st.sameDevice(rep, now, dev.Interval) {
+	if run := ext.run(); (run == "" || run != st.run) && !st.sameDevice(rep, now, dev.Interval) {
+		// 运行标识相同说明是同一个程序，不必再比较运行时间：PS5 休眠期间运行时间不增加。
 		g.noteLocked(st, dev.ID, "存在相同编号的另一台设备，已拒绝后来者")
+		return statusClone
+	}
+	if !st.claim(ext.run(), now, dev.Interval) {
+		g.noteLocked(st, dev.ID, "同一台设备上运行了两份采集程序，只接受后启动的一份")
 		return statusClone
 	}
 	withDisk := rep.Disk != nil && !(st.hasDisk && st.diskN == rep.Disk.N)
 	if rep.Disk != nil {
 		st.diskN, st.hasDisk = rep.Disk.N, true
 	}
-	st.lastAt, st.boot, st.bootAt, st.lastError = now, rep.Boot, rep.bootAt(now), ""
-	st.pending = merge(rep.values(dev.ID, now, withDisk, probe, addr.Addr().Unmap().String()), st.pending)
+	st.lastAt, st.boot, st.bootAt = now, rep.Boot, rep.bootAt(now)
+	values := rep.values(dev.ID, now, withDisk, probe, addr.Addr().Unmap().String())
+	st.pending = merge(append(values, ext.values(dev.ID, rep.sampledAt(now))...), st.pending)
 	select {
 	case g.wake <- struct{}{}:
 	default:
@@ -215,7 +225,8 @@ func (g *Gateway) accept(dev *registry.Device, remote, when, nonce string, body 
 
 // merge 以新记录为准。旧记录中尚未送达的磁盘采样不能被不含磁盘的新记录冲掉。
 func merge(newer, older []trapper.Value) []trapper.Value {
-	isDisk := func(v trapper.Value) bool { return strings.HasPrefix(v.Key, "lm.disk.") }
+	// 总量随每条记录上报，不属于某一次磁盘采样。
+	isDisk := func(v trapper.Value) bool { return strings.HasPrefix(v.Key, "lm.disk.") && v.Key != "lm.disk.total" }
 	if len(newer) == 0 {
 		return older
 	}
@@ -255,7 +266,7 @@ func (g *Gateway) state(id string) *state {
 	return st
 }
 
-// note 只在同一设备的问题变化时记录，避免持续刷屏。
+// note 只在同一设备的问题变化或隔了较长时间后记录。原设备与克隆交替上报时，问题会反复出现，不能因此持续刷屏。
 func (g *Gateway) note(id, message string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -263,8 +274,8 @@ func (g *Gateway) note(id, message string) {
 }
 
 func (g *Gateway) noteLocked(st *state, id, message string) {
-	if st.lastError != message {
-		st.lastError = message
+	if now := g.now(); st.lastError != message || now.Sub(st.notedAt) >= noteEvery {
+		st.lastError, st.notedAt = message, now
 		slog.Warn("拒绝上报", "device", id, "reason", message)
 	}
 }
