@@ -1,0 +1,9 @@
+cpu  120 10 85 4500
+cpu0 120 10 85 4500
+page 1024 512
+swap 0 0
+intr 8421 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 4715
+disk_io:
+ctxt 19820
+btime 1072915200
+processes 88

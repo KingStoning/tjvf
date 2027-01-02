@@ -3,9 +3,9 @@
 
 用法（在仓库根目录执行）：
   make -C collector release
-  python3 tests/compat/userspace.py --report docs/evidence/collector-userspace.json [--zig zig程序]
+  python3 tests/compat/userspace.py --report docs/evidence/collector-userspace.json [--zig zig程序] [--sh4-dir SH4工具链目录]
 
-指令集部分用 qemu-user 执行发布产物，指定 --zig 时另外交叉编译并执行单元测试，以覆盖 32 位与软浮点的运算。
+指令集部分用 qemu-user 执行发布产物，指定 --zig 或 --sh4-dir 时另外交叉编译并执行单元测试，以覆盖 32 位、大小端与软浮点的运算。
 对没有构建目标的架构只编译并执行单元测试，说明源码能否移植，不代表提供该架构的产物。
 容器部分在 Alpine、OpenWrt 与 Buildroot 构建的用户空间中执行采集器和安装检查，记录 libc、启动环境与可用指标。
 
@@ -27,7 +27,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BUILD = ROOT / "collector/build"
-# 名称、发布产物、qemu 程序、CPU 型号、指令集、交叉编译目标
+# 名称、发布产物、qemu 程序、CPU 型号、指令集、交叉编译目标（None 表示使用 --sh4-dir 提供的 SH-4 编译器）
 EMULATED = (
     ("armv5te-soft-arm926", "armv5te-soft", "qemu-arm", "arm926", "ARMv5TE", ("arm-linux-musleabi", "arm926ej_s")),
     ("armv5te-soft-arm1176", "armv5te-soft", "qemu-arm", "arm1176", "ARMv6", ("arm-linux-musleabi", "arm926ej_s")),
@@ -36,6 +36,10 @@ EMULATED = (
     ("armv7a-hard-cortex-a9", "armv7a-hard", "qemu-arm", "cortex-a9", "ARMv7-A", ("arm-linux-musleabihf", "cortex_a5")),
     ("aarch64-cortex-a53", "aarch64", "qemu-aarch64", "cortex-a53", "AArch64", ("aarch64-linux-musl", None)),
     ("x86_64-native", "x86_64", None, platform.machine(), "x86_64", ("x86_64-linux-musl", None)),
+    ("sh4-sh7750r", "sh4", "qemu-sh4", "sh7750r", "SH-4", ("sh4", None)),
+    ("sh4-sh7785", "sh4", "qemu-sh4", "sh7785", "SH-4A", ("sh4", None)),
+    ("sh4eb-sh7750r", "sh4eb", "qemu-sh4eb", "sh7750r", "SH-4", ("sh4eb", None)),
+    ("sh4eb-sh7785", "sh4eb", "qemu-sh4eb", "sh7785", "SH-4A", ("sh4eb", None)),
 )
 # 没有构建目标的架构：名称、指令集、qemu 程序、交叉编译目标
 SOURCE_ONLY = (
@@ -86,7 +90,7 @@ def elf(raw):
     order = "<" if raw[5] == 1 else ">"
     machine = struct.unpack_from(order + "H", raw, 18)[0]
     out = {"userspace_bits": {1: 32, 2: 64}[raw[4]], "endian": "little" if raw[5] == 1 else "big",
-           "machine": {40: "arm", 183: "aarch64", 62: "x86_64", 3: "x86", 8: "mips", 243: "riscv"}.get(machine, str(machine))}
+           "machine": {40: "arm", 42: "sh", 183: "aarch64", 62: "x86_64", 3: "x86", 8: "mips", 243: "riscv"}.get(machine, str(machine))}
     if machine == 40:
         flags = struct.unpack_from(order + "I", raw, 36)[0]
         out["float_abi"] = "hard" if flags & 0x400 else "soft"
@@ -105,12 +109,23 @@ def sample_problems(text, need=METRICS):
     return available, [f"没有得到指标 {k}" for k in (*need, "disk") if k not in available]
 
 
-def unit_tests(zig, target, tune, directory):
+def unit_tests(zig, sh4_dir, target, tune, directory):
     """交叉编译单元测试，返回 (程序, 问题)。同一目标只编译一次。"""
     program = directory / f"test-{target}"
     if program.exists():
         return program, None
     sources = [ROOT / "collector/tests/test.c", *(s for s in sorted((ROOT / "collector/src").glob("*.c")) if s.name != "main.c")]
+    if target in ("sh4", "sh4eb"):
+        if not sh4_dir:
+            return None, None
+        cc = pathlib.Path(sh4_dir) / "bin" / f"{target}-litemon-cc"
+        if not cc.exists():
+            return None, f"找不到 SH-4 编译器：{cc}"
+        built = run(cc, "-std=gnu99", "-D_GNU_SOURCE", "-D_FILE_OFFSET_BITS=64",
+                    '-DVERSION="test"', "-O1", "-static", "-w", "-I", ROOT / "collector/src", "-o", program, *sources)
+        return (None, "单元测试无法编译：" + built.stderr.strip()[-300:]) if built.returncode else (program, None)
+    if not zig:
+        return None, None
     if tune == "arm926ej_s":
         (directory / "sync.c").write_text(ARMV5_SYNC)
         sources.append(directory / "sync.c")
@@ -119,7 +134,7 @@ def unit_tests(zig, target, tune, directory):
     return (None, "单元测试无法编译：" + built.stderr.strip()[-300:]) if built.returncode else (program, None)
 
 
-def emulated(report, zig, work):
+def emulated(report, zig, sh4_dir, work):
     for name, arch, qemu, cpu, isa, (target, tune) in EMULATED:
         binary = BUILD / arch / "litemon-collector"
         if not binary.exists():
@@ -143,15 +158,14 @@ def emulated(report, zig, work):
             done = run(*prefix, binary, "-t", "-c", conf)
             seen["metrics"], bad = sample_problems(done.stdout)
             problems += bad
-            if zig:
-                program, problem = unit_tests(zig, target, tune, work)
-                if problem:
-                    problems.append(problem)
-                else:
-                    result = run(*prefix, program, cwd=ROOT / "collector/tests")
-                    seen["unit_tests"] = result.stdout.strip()
-                    if result.returncode:
-                        problems.append("单元测试失败：" + result.stderr.strip()[-600:])
+            program, problem = unit_tests(zig, sh4_dir, target, tune, work)
+            if problem:
+                problems.append(problem)
+            elif program:
+                result = run(*prefix, program, cwd=ROOT / "collector/tests")
+                seen["unit_tests"] = result.stdout.strip()
+                if result.returncode:
+                    problems.append("单元测试失败：" + result.stderr.strip()[-600:])
         report["results"].append({"case": name, "test": "user-emulation", "arch": arch, "specified": {"cpu": isa, "qemu_cpu": cpu, "abi": arch},
                                   "observed": seen, "sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
                                   "result": "fail" if problems else "pass", "problems": problems})
@@ -162,7 +176,7 @@ def source_only(report, zig, work):
         if not zig or not shutil.which(qemu):
             report["not_run"].append({"case": name, "reason": "没有指定 --zig" if not zig else f"缺少 {qemu}"})
             continue
-        program, problem = unit_tests(zig, target, None, work)
+        program, problem = unit_tests(zig, None, target, None, work)
         seen, problems = {"kernel": platform.release(), "metrics": []}, [problem] if problem else []
         if not problem:
             result = run(qemu, program, cwd=ROOT / "collector/tests")
@@ -218,15 +232,17 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--report", type=pathlib.Path, required=True)
     p.add_argument("--zig", nargs="+", help="zig 程序，例如 --zig python3 -m ziglang")
+    p.add_argument("--sh4-dir", type=pathlib.Path, help="由 collector/scripts/setup-sh4.sh 安装的 SH-4 工具链目录")
     args = p.parse_args()
     git = lambda *a: run("git", *a, cwd=ROOT).stdout.strip()
     # 只看被测内容是否有未提交的改动。
     dirty = git("status", "--porcelain", "--", "collector", "deploy/install")
+    qemu_bin = shutil.which("qemu-arm") or shutil.which("qemu-sh4")
     report = {"kind": "userspace", "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "commit": git("rev-parse", "HEAD") + ("-dirty" if dirty else ""),
-              "qemu": (run("qemu-arm", "--version").stdout.splitlines() or ["unknown"])[0] if shutil.which("qemu-arm") else "unknown",
+              "qemu": (run(qemu_bin, "--version").stdout.splitlines() or ["unknown"])[0] if qemu_bin else "unknown",
               "installer_sha256": hashlib.sha256((ROOT / "deploy/install/install-on-device.sh").read_bytes()).hexdigest(), "results": [], "not_run": []}
     with tempfile.TemporaryDirectory() as tmp:
-        emulated(report, args.zig, pathlib.Path(tmp))
+        emulated(report, args.zig, args.sh4_dir, pathlib.Path(tmp))
         source_only(report, args.zig, pathlib.Path(tmp))
     containers(report)
     for r in report["results"]:

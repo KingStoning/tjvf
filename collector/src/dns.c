@@ -7,10 +7,10 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/socket.h>
-#include <time.h>
 #include <unistd.h>
 
 #include "report.h"
+#include "sample.h"
 
 #define HEADER 12
 #define ATTEMPTS 2
@@ -152,20 +152,13 @@ static void read_resolv_conf(char *text, size_t size)
     text[used] = 0;
 }
 
-static int now_ms(void)
-{
-    struct timespec t;
-
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (int)((unsigned)t.tv_sec * 1000u + (unsigned)(t.tv_nsec / 1000000));
-}
-
 /* 向一台服务器查询一次。不可信的应答直接忽略，继续等到超时。 */
 static int ask(const struct sockaddr_storage *server, socklen_t server_len, const char *host, struct in_addr *addr)
 {
     unsigned char query[DNS_QUERY_MAX], reply[512];
     uint16_t id;
-    int fd, len, rc = -1, started = now_ms();
+    uint64_t started = monotonic_ms();
+    int fd, len, rc = -1;
 
     random_bytes(&id, sizeof id);
     len = dns_encode(host, id, query);
@@ -178,12 +171,13 @@ static int ask(const struct sockaddr_storage *server, socklen_t server_len, cons
     if (!connect(fd, (const struct sockaddr *)server, server_len) && send(fd, query, (size_t)len, 0) == len) {
         for (;;) {
             struct pollfd p = {fd, POLLIN, 0};
-            int left = WAIT_MS - (int)((unsigned)now_ms() - (unsigned)started), ready;
+            uint64_t now = monotonic_ms();
+            int ready;
             ssize_t n;
 
-            if (left <= 0 || left > WAIT_MS)
+            if (now < started || now - started >= WAIT_MS)
                 break;
-            ready = poll(&p, 1, left);
+            ready = poll(&p, 1, (int)(WAIT_MS - (now - started)));
             if (ready < 0 && errno == EINTR)
                 continue;
             if (ready <= 0)

@@ -33,9 +33,11 @@ PENDING = {"blocked": "阻塞", "not_run": "未执行", "unreviewed": "未复核
 
 # 采集器各产物的位宽、端序与可运行的指令集。
 ABIS = {"armv5te-soft": ("32", "little", {"ARMv5TE", "ARMv6", "ARMv7-A", "AArch64"}), "armv7a-hard": ("32", "little", {"ARMv7-A", "AArch64"}),
-        "aarch64": ("64", "little", {"AArch64"}), "x86_64": ("64", "little", {"x86_64"})}
-CPUS = {"ARMv5TE": "32", "ARMv6": "32", "ARMv7-A": "32", "AArch64": "32 64", "x86_64": "32 64", "i686": "32", "MIPS32": "32", "RV64": "64"}
-MACHINES = {"armv5tejl": "ARMv5TE", "aarch64": "AArch64", "x86_64": "x86_64"}  # 日志中的 uname -m
+        "aarch64": ("64", "little", {"AArch64"}), "x86_64": ("64", "little", {"x86_64"}),
+        "sh4": ("32", "little", {"SH-4", "SH-4A"}), "sh4eb": ("32", "big", {"SH-4", "SH-4A"})}
+CPUS = {"ARMv5TE": "32", "ARMv6": "32", "ARMv7-A": "32", "AArch64": "32 64", "x86_64": "32 64", "i686": "32", "MIPS32": "32", "RV64": "64",
+        "SH-4": "32", "SH-4A": "32"}
+MACHINES = {"armv5tejl": "ARMv5TE", "aarch64": "AArch64", "x86_64": "x86_64", "sh4": "SH-4", "sh4a": "SH-4A", "sh4eb": "SH-4", "sh4aeb": "SH-4A"}  # 日志中的 uname -m
 LIBC = {"alpine": "musl", "openwrt": "musl", "ubuntu": "glibc", "debian": "glibc", "centos": "glibc", "rocky": "glibc", "almalinux": "glibc"}
 SENSITIVE = (("IP 地址", r"(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w.])"),
              ("MAC 地址", r"\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b"), ("接入密钥或安装码", r"\blm[ki]_\w+"), ("密钥", r"(?i)\b(?:key|psk|password|token)\s*="),

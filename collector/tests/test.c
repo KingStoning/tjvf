@@ -1,5 +1,7 @@
 /* 单元测试。夹具取自 2.6.39 与 4.1.0 内核的 /proc 原文，异常情形在临时目录中构造。 */
 #include <arpa/inet.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,9 +21,14 @@
 
 /* 引入主程序，以便测试把各项读数合成一条记录的过程。main 改名，不会被执行；时钟由测试控制，使采样间隔精确。 */
 static uint64_t fake_ms = 1000000;
+static int fake_clock_enosys;
 static int fake_clock(clockid_t id, struct timespec *t)
 {
     (void)id;
+    if (fake_clock_enosys) {
+        errno = ENOSYS;
+        return -1;
+    }
     t->tv_sec = (time_t)(fake_ms / 1000);
     t->tv_nsec = (long)(fake_ms % 1000) * 1000000;
     return 0;
@@ -73,16 +80,23 @@ static void hex_of(const unsigned char *in, char *out)
         sprintf(out + 2 * i, "%02x", in[i]);
 }
 
-/* 代替 C 库的 statvfs，用来模拟满盘与超大容量。没有设置模拟值时读取真实的文件系统。 */
+/* 代替 C 库的 statvfs，用来模拟满盘、超大容量与 Linux 2.4 的 ENOSYS。没有设置模拟值时读取真实的文件系统。 */
 static const struct statvfs *fake_disk;
+static int fake_statvfs_enosys;
 
 int statvfs(const char *path, struct statvfs *out)
 {
     struct statfs real;
+    long rc;
+
+    if (fake_statvfs_enosys) {
+        errno = ENOSYS;
+        return -1;
+    }
 #ifdef SYS_statfs64
-    long rc = fake_disk ? 0 : syscall(SYS_statfs64, path, sizeof real, &real);
+    rc = fake_disk ? 0 : syscall(SYS_statfs64, path, sizeof real, &real);
 #else
-    long rc = fake_disk ? 0 : syscall(SYS_statfs, path, &real);
+    rc = fake_disk ? 0 : syscall(SYS_statfs, path, &real);
 #endif
 
     if (rc)
@@ -160,6 +174,15 @@ static void test_fixtures(void)
     int pct, est;
     int64_t up;
     char name[16], boot[33];
+
+    proc_root = "../../tests/fixtures/proc/2.4";
+    CHECK(!read_cpu(&total, &idle) && total == 4715 && idle == 4500);
+    CHECK(!read_memory(&pct, &est) && est == 1 && pct > 0 && pct < 2000);
+    CHECK(!read_interface("eth0", &rx, &tx) && rx == 987654321u && tx == 123456789u);
+    CHECK(!read_default_route(name) && !strcmp(name, "eth0"));
+    CHECK(!read_uptime(&up) && up == 47);
+    CHECK(!read_boot_id(boot) && !strcmp(boot, "24005440112243348556778899aabbcc"));
+    CHECK(mount_state("/") == DISK_READONLY && mount_state("/data") == DISK_OK);
 
     proc_root = "../../tests/fixtures/proc/2.6.39";
     CHECK(!read_cpu(&total, &idle) && idle > 0 && total > idle);
@@ -752,6 +775,34 @@ static void test_reply(void)
     CHECK(reply_parse(&c, text, "00000000000000aa", &when) == -1);
 }
 
+static void test_linux24_fallbacks(void)
+{
+    struct mono_ticks m = {0};
+    struct record r;
+    uint64_t a, b;
+
+    /* 32 位节拍计数器在 ULONG_MAX 回绕时仍单调递增，且从非零值起步。 */
+    SAME(mono_ticks_ms(&m, ULONG_MAX - 5, 100), 1000);
+    SAME(mono_ticks_ms(&m, 4, 100), 1100);
+    SAME(mono_ticks_ms(&m, 104, 100), 2100);
+    SAME(mono_ticks_ms(&m, 154, 0), 2600);
+
+    fake_clock_enosys = 1;
+    a = mono_ms();
+    b = mono_ms();
+    fake_clock_enosys = 0;
+    CHECK(a >= 1000 && b >= a);
+
+    proc_root = dir;
+    put_file("mounts", "x / ext4 rw 0 0\n");
+    memset(&r, 0, sizeof r);
+    fake_disk = NULL;
+    fake_statvfs_enosys = 1;
+    read_disk("/", &r);
+    fake_statvfs_enosys = 0;
+    CHECK(r.disk_state == DISK_OK && r.disk_pct >= 0 && r.disk_pct <= 10000 && r.disk_avail >= 0);
+}
+
 int main(void)
 {
     char cmd[64];
@@ -766,6 +817,7 @@ int main(void)
     test_memory();
     test_network();
     test_disk();
+    test_linux24_fallbacks();
     test_config();
     test_records();
     test_dns();

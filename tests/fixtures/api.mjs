@@ -564,7 +564,7 @@ export function createMockApi({
 					scenario === "gateway-issue"
 						? "LOCAL_GATEWAY_ADDR 是域名或公网地址。旧设备上报的内容有签名但不加密，确认可以经公网传输后设置 LOCAL_GATEWAY_PUBLIC=yes"
 						: "",
-				architectures: ["armv5te-soft", "armv7a-hard", "aarch64", "x86_64"],
+				architectures: ["armv5te-soft", "armv7a-hard", "aarch64", "x86_64", "sh4", "sh4eb"],
 				mcpUrl: "https://monitor.example.com/mcp",
 			});
 		}

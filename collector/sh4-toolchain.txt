@@ -1,0 +1,9 @@
+# SH-4（SuperH）交叉工具链与 musl 源码清单，由 collector/scripts/setup-sh4.sh 按 SHA-256 校验后构建。
+# 升级时同步修改 docs/build.md。
+#
+# sh-sh4--musl 提供经典 SH-4（-m4-nofpu）GCC 与小端链接器；
+# sh-sh4aeb--musl 仅使用其大端链接器、binutils 与纯整数 libgcc 辅助函数；
+# 两端序的 musl 均以 -m4-nofpu 源码重编，避免生成 SH-4A 专用指令或执行 FPU 指令，兼容经典 SH-4 与 Linux 2.4+。
+sh4-le https://toolchains.bootlin.com/downloads/releases/toolchains/sh-sh4/tarballs/sh-sh4--musl--stable-2026.08-1.tar.xz 7084f5e5a381d6bb2e7ddbcc831c45488fd1fae322bac8d0cea8417efecec396
+sh4-be https://toolchains.bootlin.com/downloads/releases/toolchains/sh-sh4aeb/tarballs/sh-sh4aeb--musl--stable-2026.08-1.tar.xz c42ff4be836af7f4888e8986982d8773f064bd7f734b6d991ab1deb1d5cb7672
+musl https://musl.libc.org/releases/musl-1.2.6.tar.gz d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a

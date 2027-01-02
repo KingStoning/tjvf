@@ -114,10 +114,17 @@ class FieldRules(unittest.TestCase):
         for change, text in (
             ({"cpu": "AArch64", "abi": "aarch64"}, "aarch64 是 64 位"), ({"endian": "big"}, "little 端序"), ({"cpu": "x86_64"}, "不能在 x86_64 上运行"),
             ({"cpu": "ARMv5TE", "abi": "armv7a-hard"}, "不能在 ARMv5TE 上运行"), ({"cpu": "RV64", "abi": "unknown"}, "RV64 不能运行 32 位"),
+            ({"cpu": "SH-4", "abi": "sh4", "endian": "big"}, "little 端序"), ({"cpu": "SH-4", "abi": "sh4eb", "endian": "little"}, "big 端序"),
+            ({"cpu": "SH-4", "abi": "sh4", "userspace_bits": "64"}, "SH-4 不能运行 64 位"),
             ({"os": "alpine 3.25", "libc": "glibc 2.39"}, "alpine 3.25 使用 musl"), ({"abi": "mips-soft"}, "没有定义构建目标"), ({"cpu": "sam9"}, "不认识的指令集"),
         ):
             with self.subTest(change):
                 self.assertTrue(any(text in p for p in self.problems(**change)), self.problems(**change))
+
+    def test_sh4_variants_are_valid(self):
+        for change in ({"cpu": "SH-4", "abi": "sh4", "endian": "little"}, {"cpu": "SH-4A", "abi": "sh4eb", "endian": "big"}):
+            with self.subTest(change):
+                self.assertEqual(self.problems(**change), [])
 
     def test_mips_endianness_stays_unknown_until_confirmed(self):
         row = {**GOOD, "cpu": "MIPS32", "abi": "unknown", "endian": "unknown", "result": "blocked"}

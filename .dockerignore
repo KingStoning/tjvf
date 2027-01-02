@@ -11,6 +11,8 @@
 !collector/init
 !collector/Makefile
 !collector/zig.txt
+!collector/sh4-toolchain.txt
+!collector/scripts
 !collector/src
 !collector/tests/audit.sh
 **/*_test.go

@@ -54,10 +54,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: make -C collector test
-      - run: pip install --user ziglang==0.17.1
+      - run: pip install --user --require-hashes -r collector/zig.txt
+      - run: collector/scripts/setup-sh4.sh "$RUNNER_TEMP/sh4"
       - run: |
           printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' > "$RUNNER_TEMP/zig" && chmod +x "$RUNNER_TEMP/zig"
-          make -C collector release audit ZIG="$RUNNER_TEMP/zig"
+          make -C collector release audit ZIG="$RUNNER_TEMP/zig" SH4_CC="$RUNNER_TEMP/sh4/bin/sh4-litemon-cc" SH4EB_CC="$RUNNER_TEMP/sh4/bin/sh4eb-litemon-cc"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: collector

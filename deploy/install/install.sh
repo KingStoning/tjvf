@@ -153,7 +153,7 @@ EOF
 }
 
 pack() {
-	case "$arch" in armv5te-soft | armv7a-hard | aarch64 | x86_64) ;; *) die "--arch 应为 armv5te-soft、armv7a-hard、aarch64 或 x86_64" ;; esac
+	case "$arch" in armv5te-soft | armv7a-hard | aarch64 | x86_64 | sh4 | sh4eb) ;; *) die "--arch 应为 armv5te-soft、armv7a-hard、aarch64、x86_64、sh4 或 sh4eb" ;; esac
 	[ ! -e "$packdir" ] || die "目录 $packdir 已存在。每台设备使用各自的目录，请换一个名称"
 	mkdir "$work/pack"
 	for f in "collector/$arch/litemon-collector" collector/SHA256SUMS install-on-device.sh litemon-collector.init; do

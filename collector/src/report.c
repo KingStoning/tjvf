@@ -25,18 +25,12 @@
 #define ABI "dev" /* 构建目标的名称，由 Makefile 给出 */
 #endif
 
-static uint64_t mono_ms(void)
-{
-    struct timespec t;
-
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000;
-}
+static uint64_t mono_ms(void) { return monotonic_ms(); }
 
 void random_bytes(void *out, size_t len)
 {
     unsigned char *p = out;
-    struct timespec t;
+    struct timespec t = {0};
     int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
     size_t used = 0, i;
 

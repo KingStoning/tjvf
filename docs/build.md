@@ -6,7 +6,7 @@
 | --- | --- |
 | 前端 | Node.js 22、pnpm 11.5.1 |
 | 适配服务、网关 | Go 1.27.5，只用标准库 |
-| 旧机采集器 | zig 0.17.1（交叉编译到静态 musl），摘要见 `collector/zig.txt` |
+| 旧机采集器 | ARM / x86_64：zig 0.17.1（摘要见 `collector/zig.txt`）；SH-4（`sh4` / `sh4eb`）：Bootlin GCC 15.3.0 + musl 1.2.6 经典 SH-4 重编（摘要见 `collector/sh4-toolchain.txt`） |
 | 镜像 | Docker Compose v2，基础镜像摘要见 `deploy/images.lock` |
 
 ## 镜像
@@ -15,7 +15,7 @@
 cd deploy && docker compose --profile gateway build
 ```
 
-入口镜像会同时编译全部架构的旧机采集器，首次构建需要从 PyPI 下载约 100 MB 的编译器。网络较慢时可指定镜像站：`docker compose build --build-arg PIP_INDEX_URL=地址 edge`。
+入口镜像会同时编译全部架构的旧机采集器，首次构建需要下载约 100 MB 的 zig 编译器与约 155 MB 的 SH-4 交叉工具链及 musl 源码（均按 SHA-256 校验；SH-4 预编译工具链需在 x86_64 Linux 宿主机上构建）。网络较慢时可指定镜像站：`docker compose build --build-arg PIP_INDEX_URL=地址 edge`。
 
 ## 前端
 
@@ -37,10 +37,11 @@ cd web && pnpm install --frozen-lockfile && pnpm verify
 ## 旧机采集器
 
 ```bash
-cd collector && make test && make release audit ZIG=/path/to/zig
+collector/scripts/setup-sh4.sh /tmp/litemon-sh4
+cd collector && make test && make release audit ZIG=/path/to/zig SH4_CC=/tmp/litemon-sh4/bin/sh4-litemon-cc SH4EB_CC=/tmp/litemon-sh4/bin/sh4eb-litemon-cc
 ```
 
-产物在 `collector/build/<架构>/`，校验和在 `SHA256SUMS`。每个架构都会单独构建并检查体积、静态链接和禁用的系统调用。
+产物在 `collector/build/<架构>/`，校验和在 `SHA256SUMS`。每个架构都会单独构建并检查体积、静态链接、端序和禁用的系统调用。
 
 在 2.6.39 与 4.1.0 内核的仿真机中验证，需要 `qemu-system-arm`、`qemu-arm`、`mke2fs` 和 root 权限：
 
