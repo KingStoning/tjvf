@@ -5,6 +5,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/statvfs.h>
+#include <sys/syscall.h>
+#include <sys/times.h>
+#include <time.h>
 #include <unistd.h>
 
 const char *proc_root = "/proc", *sys_root = "/sys";
@@ -306,6 +309,39 @@ int disk_percent(uint64_t blocks, uint64_t bfree, uint64_t bavail)
     return all ? (int)((used * 10000 + all / 2) / all) : 10000;
 }
 
+static int stat_filesystem(const char *mount, struct statvfs *out)
+{
+    if (!statvfs(mount, out))
+        return 0;
+#if defined(__linux__) && defined(SYS_statfs)
+    if (errno == ENOSYS) {
+        /* Linux 2.4 没有 statfs64，退回旧的 32 位 statfs 系统调用。MIPS 的内核布局不同。 */
+        struct {
+#if defined(__mips__)
+            long f_type, f_bsize, f_frsize, f_blocks, f_bfree, f_files, f_ffree, f_bavail;
+            int f_fsid[2];
+            long f_namelen, f_flags, f_spare[5];
+#else
+            long f_type, f_bsize, f_blocks, f_bfree, f_bavail, f_files, f_ffree;
+            int f_fsid[2];
+            long f_namelen, f_frsize, f_flags, f_spare[4];
+#endif
+        } old;
+        memset(&old, 0, sizeof old);
+        if (syscall(SYS_statfs, mount, &old) == 0) {
+            memset(out, 0, sizeof *out);
+            out->f_bsize = (unsigned long)old.f_bsize;
+            out->f_frsize = (unsigned long)(old.f_frsize ? old.f_frsize : old.f_bsize);
+            out->f_blocks = (fsblkcnt_t)(unsigned long)old.f_blocks;
+            out->f_bfree = (fsblkcnt_t)(unsigned long)old.f_bfree;
+            out->f_bavail = (fsblkcnt_t)(unsigned long)old.f_bavail;
+            return 0;
+        }
+    }
+#endif
+    return -1;
+}
+
 void read_disk(const char *mount, struct record *r)
 {
     struct statvfs s;
@@ -316,7 +352,7 @@ void read_disk(const char *mount, struct record *r)
     r->disk_state = mount_state(mount);
     if (r->disk_state != DISK_OK && r->disk_state != DISK_READONLY)
         return;
-    if (statvfs(mount, &s) || !s.f_blocks) {
+    if (stat_filesystem(mount, &s) || !s.f_blocks) {
         r->disk_state = DISK_ERROR;
         return;
     }
@@ -324,6 +360,35 @@ void read_disk(const char *mount, struct record *r)
     r->disk_pct = disk_percent(s.f_blocks, s.f_bfree, s.f_bavail);
     if (r->disk_pct != UNKNOWN && unit && s.f_bavail <= (uint64_t)INT64_MAX / unit)
         r->disk_avail = (int64_t)(s.f_bavail * unit);
+}
+
+uint64_t mono_ticks_ms(struct mono_ticks *m, unsigned long ticks, long hz)
+{
+    uint64_t rate = hz > 0 ? (uint64_t)hz : 100;
+
+    if (m->primed)
+        m->total += (uint64_t)(unsigned long)(ticks - m->last);
+    m->last = ticks;
+    m->primed = 1;
+    /* 从 1000 ms 起步，保证非零，使调用方能用 at_ms == 0 表示尚未采样。 */
+    return 1000 + (m->total / rate) * 1000 + (m->total % rate) * 1000 / rate;
+}
+
+uint64_t monotonic_ms_fallback(void)
+{
+    static struct mono_ticks state;
+    struct tms unused;
+
+    return mono_ticks_ms(&state, (unsigned long)times(&unused), sysconf(_SC_CLK_TCK));
+}
+
+uint64_t monotonic_ms(void)
+{
+    struct timespec t;
+
+    if (!clock_gettime(CLOCK_MONOTONIC, &t))
+        return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000;
+    return monotonic_ms_fallback();
 }
 
 void take_counters(struct counters *c, const char *interface, uint64_t now_ms)

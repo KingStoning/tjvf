@@ -27,8 +27,9 @@ static uint64_t mono_ms(void)
 {
     struct timespec t;
 
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000;
+    if (!clock_gettime(CLOCK_MONOTONIC, &t))
+        return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000;
+    return monotonic_ms_fallback();
 }
 
 static void sleep_until(uint64_t when)
@@ -54,7 +55,9 @@ static uint32_t random_below(uint32_t limit)
 /* 以 root 启动时永久放弃特权。密钥此时已读入内存。 */
 static int drop_privileges(unsigned uid)
 {
-    if (geteuid() == 0 && (setgroups(0, NULL) || setgid(uid) || setuid(uid) || !setuid(0)))
+    gid_t none = 0;
+
+    if (geteuid() == 0 && (setgroups(0, &none) || setgid(uid) || setuid(uid) || !setuid(0)))
         return -1;
 #ifdef PR_SET_NO_NEW_PRIVS
     prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); /* 3.5 以前的内核不支持，忽略 */

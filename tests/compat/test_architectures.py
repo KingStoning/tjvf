@@ -65,7 +65,7 @@ class Rules(unittest.TestCase):
         for path, text in repo(names=NAMES[:-1]).items():
             with self.subTest(path):
                 (result, note), code = self.outcome(path, text)
-                self.assertEqual((result, note, code), ("不一致", "缺失 x86_64", 1))
+                self.assertEqual((result, note, code), ("不一致", f"缺失 {NAMES[-1]}", 1))
 
     def test_extra_one(self):
         (result, note), code = self.outcome("collector/Makefile", MAKEFILE.format(" ".join([*NAMES, "mips-soft"])))
@@ -79,7 +79,7 @@ class Rules(unittest.TestCase):
 
     def test_all_differences_together(self):
         (_, note), _ = self.outcome("collector/Makefile", MAKEFILE.format("armv5te-soft armv5te-soft aarch64 riscv64"))
-        self.assertEqual(note, "缺失 armv7a-hard、x86_64；多余 riscv64；重复 armv5te-soft")
+        self.assertEqual(note, "缺失 armv7a-hard、x86_64、sh4、sh4eb；多余 riscv64；重复 armv5te-soft")
 
     def test_changed_format_is_a_parse_failure_not_an_empty_list(self):
         changed = {
@@ -107,10 +107,10 @@ class Rules(unittest.TestCase):
 
     def test_equivalent_spellings_are_accepted(self):
         for path, text in {
-            "collector/Makefile": "TARGETS = armv5te-soft armv7a-hard \\\n  aarch64 x86_64 # 全部架构\n",
-            "adapter/internal/identity/assist.go": 'var Architectures = []string{\n\t"armv5te-soft", // ARM926\n\t"armv7a-hard",\n\t"aarch64",\n\t"x86_64",\n}\n',
-            "deploy/install/install.sh": SHELL.format("armv5te-soft|armv7a-hard|aarch64|x86_64"),
-            "docs/openapi.yaml": openapi("                  type: string\n                  enum: ['', armv5te-soft, \"armv7a-hard\", aarch64, x86_64]\n"),
+            "collector/Makefile": "TARGETS = armv5te-soft armv7a-hard \\\n  aarch64 x86_64 sh4 sh4eb # 全部架构\n",
+            "adapter/internal/identity/assist.go": 'var Architectures = []string{\n\t"armv5te-soft", // ARM926\n\t"armv7a-hard",\n\t"aarch64",\n\t"x86_64",\n\t"sh4",\n\t"sh4eb",\n}\n',
+            "deploy/install/install.sh": SHELL.format("armv5te-soft|armv7a-hard|aarch64|x86_64|sh4|sh4eb"),
+            "docs/openapi.yaml": openapi("                  type: string\n                  enum: ['', armv5te-soft, \"armv7a-hard\", aarch64, x86_64, sh4, sh4eb]\n"),
         }.items():
             with self.subTest(path):
                 self.assertEqual(self.outcome(path, text)[0][0], "一致")
@@ -122,7 +122,7 @@ class Rules(unittest.TestCase):
     def test_response_enum_is_checked_once_defined(self):
         text = openapi(enum(NAMES), "            type: array\n            items:\n              type: string\n              enum:\n              - aarch64\n")
         rows, code = run(repo(**{"docs/openapi.yaml": text}))
-        self.assertEqual((rows["docs/openapi.yaml", "接入概况的 architectures"], code), (("不一致", "缺失 armv5te-soft、armv7a-hard、x86_64"), 1))
+        self.assertEqual((rows["docs/openapi.yaml", "接入概况的 architectures"], code), (("不一致", "缺失 armv5te-soft、armv7a-hard、x86_64、sh4、sh4eb"), 1))
 
 
 class Repository(unittest.TestCase):

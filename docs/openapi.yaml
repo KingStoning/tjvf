@@ -780,6 +780,8 @@ paths:
                   - armv7a-hard
                   - aarch64
                   - x86_64
+                  - sh4
+                  - sh4eb
       responses:
         '201':
           description: 成功

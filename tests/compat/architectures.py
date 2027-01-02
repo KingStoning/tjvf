@@ -13,7 +13,7 @@ import sys
 from collections import Counter
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-EXPECTED = ("armv5te-soft", "armv7a-hard", "aarch64", "x86_64")
+EXPECTED = ("armv5te-soft", "armv7a-hard", "aarch64", "x86_64", "sh4", "sh4eb")
 NAME = re.compile(r"[a-z][a-z0-9_]*(?:-[a-z0-9]+)*")
 
 

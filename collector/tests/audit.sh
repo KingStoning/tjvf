@@ -11,10 +11,15 @@ for abi in "$@"; do
     bin=$dir/$abi/litemon-collector
     size=$(wc -c < "$bin")
     kind=$(file -b "$bin")
-    found=$("${NM:-nm}" "$bin.debug" | awk '$2 ~ /^[TtWw]$/ {print $3}' | grep -Ex "$banned" || true)
+    syms=$("${NM:-nm}" "$bin.debug")
+    found=$(printf '%s\n' "$syms" | awk '$2 ~ /^[TtWw]$/ {print $3}' | grep -Ex "$banned" || true)
     result=通过
     [ "$size" -le "$limit" ] || result="体积超限"
     case $kind in *"statically linked"*stripped*) ;; *) result="链接方式不符" ;; esac
+    case $abi in
+        sh4)   case $kind in *"32-bit LSB"*"Renesas SH"*) ;; *) result="架构或端序不符" ;; esac ;;
+        sh4eb) case $kind in *"32-bit MSB"*"Renesas SH"*) ;; *) result="架构或端序不符" ;; esac ;;
+    esac
     [ -z "$found" ] || result="含禁用符号: $(echo $found)"
     [ "$result" = 通过 ] || status=1
     printf '%-14s %7s 字节  %s\n' "$abi" "$size" "$result"

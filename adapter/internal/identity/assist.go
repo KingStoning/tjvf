@@ -61,7 +61,7 @@ var (
 	gatewayPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,126}:[0-9]{1,5}$`)
 	hostnameJunk     = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 	// Architectures 是旧机采集器提供的架构。
-	Architectures = []string{"armv5te-soft", "armv7a-hard", "aarch64", "x86_64"}
+	Architectures = []string{"armv5te-soft", "armv7a-hard", "aarch64", "x86_64", "sh4", "sh4eb"}
 )
 
 // collectorIssue 说明不能一键安装旧机采集器的原因，可以安装时返回空。

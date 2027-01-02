@@ -48,6 +48,17 @@ int disk_percent(uint64_t blocks, uint64_t bfree, uint64_t bavail);
 /* 读取一次计数器。interface 为空时使用默认路由所在网卡。 */
 void take_counters(struct counters *c, const char *interface, uint64_t now_ms);
 
+/* 32 位 times() 节拍扩展为不回绕的毫秒单调时钟，供 Linux 2.4 等无 CLOCK_MONOTONIC 内核使用。 */
+struct mono_ticks {
+    unsigned long last;
+    uint64_t total;
+    int primed;
+};
+
+uint64_t mono_ticks_ms(struct mono_ticks *m, unsigned long ticks, long hz);
+uint64_t monotonic_ms_fallback(void);
+uint64_t monotonic_ms(void);
+
 /* 由前后两次读数计算 CPU 与速率，无法可靠计算的字段置为 UNKNOWN。 */
 void compute_rates(const struct counters *prev, const struct counters *cur, struct record *r);
 

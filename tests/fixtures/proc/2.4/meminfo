@@ -1,0 +1,17 @@
+        total:    used:    free:  shared: buffers:  cached:
+Mem:  65363968 18243584 47120384        0   409600 10485760
+Swap:        0        0        0
+MemTotal:        63832 kB
+MemFree:         46016 kB
+MemShared:           0 kB
+Buffers:           400 kB
+Cached:          10240 kB
+SwapCached:          0 kB
+Active:           4096 kB
+Inactive:         6544 kB
+HighTotal:           0 kB
+HighFree:            0 kB
+LowTotal:        63832 kB
+LowFree:         46016 kB
+SwapTotal:           0 kB
+SwapFree:            0 kB
